@@ -136,6 +136,16 @@ static Test::Suite renderingSuite("rendering", [] {
         check(!Forms::parseNumber("", value), "empty");
     });
 
+    run("confirmation lines grow the pinned bar", [] {
+        auto shortQuestion = Forms::wrapText("Continue?", 100.0f, measure);
+        auto longQuestion = Forms::wrapText("Download this emulator and install it now?", 100.0f, measure);
+        check(shortQuestion.size() == 1, "short question uses one line");
+        check(longQuestion.size() > 1, "long question wraps");
+        float base = Forms::barHeight(2, 0, 20.0f, 5.0f);
+        check(Forms::barHeight(2, shortQuestion.size(), 20.0f, 5.0f) == base + 20.0f, "short question adds one row");
+        check(Forms::barHeight(2, longQuestion.size(), 20.0f, 5.0f) == base + longQuestion.size() * 20.0f, "each wrapped line adds a row");
+    });
+
     run("wrapText breaks at spaces, and inside words too long for a line", [] {
         checkEqual(joined(Forms::wrapText("one two three", 70.0f, measure)), "one two|three", "at spaces");
         checkEqual(joined(Forms::wrapText("C:\\Games\\Arcade\\roms", 60.0f, measure)), "C:\\Gam|es\\Arc|ade\\ro|ms", "a long path");

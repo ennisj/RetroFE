@@ -744,6 +744,11 @@ std::vector<BarSlot> layoutBar(const std::vector<float>& widths, float width, fl
     return slots;
 }
 
+float barHeight(int buttonLines, size_t questionLines, float rowHeight, float gapAbove)
+{
+    return gapAbove + (buttonLines + questionLines) * rowHeight;
+}
+
 bool matchesFormId(const std::vector<std::string>& patterns, const std::string& id)
 {
     if (patterns.empty()) {

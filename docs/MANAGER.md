@@ -987,7 +987,8 @@ screen in between starts over.
 The message an action leaves is green when it did something, red (with a
 `!`) for an error or a warning, and plain when nothing happened: a capture
 cancelled or timed out, Undo changes, "is already ..." (the layout's
-`infoColor`, below).
+`infoColor`, below). Confirmation questions use the error color without a `!`;
+a long question wraps above the button bar.
 
 `bind` says what a field shows and changes:
 

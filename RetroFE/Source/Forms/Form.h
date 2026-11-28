@@ -469,6 +469,9 @@ namespace Forms
     };
     std::vector<BarSlot> layoutBar(const std::vector<float>& widths, float width, float gap);
 
+    // Height of the bar, including each wrapped confirmation line.
+    float barHeight(int buttonLines, size_t questionLines, float rowHeight, float gapAbove);
+
     // Whether a form id is one of patterns (a layout's forms="settings control*"):
     // the same id, or one starting with what comes before a trailing *. No
     // patterns match every id.

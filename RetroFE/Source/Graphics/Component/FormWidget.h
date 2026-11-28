@@ -311,7 +311,8 @@ private:
     std::vector<HintPart> hintParts() const;
     void updateHelp();
     void fillHelp();
-    float barHeight() const;
+    const std::vector<std::string>& barQuestion(const Forms::Field& field, float width);
+    float barHeight();
     void drawBar(float barTop, float left, float width, float padding);
     FontManager* severityFont(Forms::Severity severity, FontManager* plain) const;
     float contentWidth() const;

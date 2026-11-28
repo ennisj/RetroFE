@@ -302,7 +302,7 @@ void FormWidget::addWrapped(RowKind kind, const std::string& text, bool indent, 
         width /= noteScale;   // notes are drawn smaller, so more fits on a line
     }
     // isError marks a question that needs an answer, e.g. a confirmation
-    for (const std::string& line : wrap(isError ? "! " + text : text, width)) {
+    for (const std::string& line : wrap(text, width)) {
         Row row;
         row.kind = kind;
         row.text = line;
@@ -1601,7 +1601,13 @@ namespace
     constexpr float buttonGap = 0.5f;
 }
 
-float FormWidget::barHeight() const
+const std::vector<std::string>& FormWidget::barQuestion(const Field& field, float width)
+{
+    std::string question = model_ ? Forms::confirmText(field, *model_) : field.confirm;
+    return wrap(question + " Select again to confirm.", width / noteScale);
+}
+
+float FormWidget::barHeight()
 {
     if (bar_.empty()) {
         return 0.0f;
@@ -1614,7 +1620,8 @@ float FormWidget::barHeight() const
     std::vector<Forms::BarSlot> slots = Forms::layoutBar(widths, contentWidth(), size * buttonGap);
     int lines = slots.empty() ? 0 : slots.back().line + 1;
     bool asking = barFocus_ >= 0 && confirm_.armed() == bar_[barFocus_].field;
-    return size * barGapAbove + (lines + (asking ? 1 : 0)) * rowHeight();
+    size_t questionLines = asking ? barQuestion(*bar_[barFocus_].field, contentWidth()).size() : 0;
+    return Forms::barHeight(lines, questionLines, rowHeight(), size * barGapAbove);
 }
 
 void FormWidget::drawBar(float barTop, float left, float width, float padding)
@@ -1635,10 +1642,11 @@ void FormWidget::drawBar(float barTop, float left, float width, float padding)
     const Field* armed = confirm_.armed();
     if (barFocus_ >= 0 && armed == bar_[barFocus_].field) {
         float noteSize = size * noteScale;
-        std::string question = model_ ? Forms::confirmText(*armed, *model_) : armed->confirm;
-        painter_.textWith(errorFont_, "! " + question + " Select again to confirm.", left, y + (row - noteSize) / 2.0f,
-                          width, noteSize, 1.0f);
-        y += row;
+        for (const std::string& questionLine : barQuestion(*armed, width)) {
+            painter_.textWith(errorFont_, questionLine, left, y + (row - noteSize) / 2.0f,
+                              width, noteSize, 1.0f);
+            y += row;
+        }
     }
     std::vector<float> widths;
     for (const BarButton& button : bar_) {

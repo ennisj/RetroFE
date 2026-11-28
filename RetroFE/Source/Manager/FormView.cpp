@@ -562,8 +562,7 @@ void FormView::drawButton(const Field& field, Forms::Model& model, bool inRow)
     if (confirm_.armed() == &field) {
         ImGui::AlignTextToFramePadding();
         std::string question = Forms::confirmText(field, model);
-        ImGui::TextUnformatted(question.c_str());
-        ImGui::SameLine();
+        ImGui::TextWrapped("%s", question.c_str());
         if (ImGui::Button("Yes") && confirm_.select(field) && problem.empty()) {
             result_ = model.runAction(field.action);
         }
