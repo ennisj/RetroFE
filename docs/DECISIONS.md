@@ -744,6 +744,11 @@ MSU-1 audio beside the SNES games.
   mounted drive is now written with `shutil.copyfile`; SMB keeps its own writes.
 - **Round 40's retries stay** as a safety net: the whole file is copied again on EAGAIN, EBUSY or a
   size mismatch, up to 20 times, 15 seconds apart. Other errors still stop the run.
+- **A size check isn't proof.** Checking every staged file's SHA-256 against the share, read back
+  over SMB, found 5 of the 15,858 files written by the read/write copy at the right size with the
+  wrong bytes (3 MAME files, 2 MSU-1 tracks); they were copied again. All 30,291 files written by
+  the kernel copy matched. The large fixture on the drive is now checked byte for byte
+  (2026-11-28); if it's ever staged with an older script, check it the same way.
 
 ### M50. Round 39: emulator downloads on Linux and macOS — Decided (2026-11-27)
 Your request. What each emulator publishes was checked on 2026-11-27.
