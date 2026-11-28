@@ -4,6 +4,18 @@ What changed in this fork of CoinOPS RetroFE, round by round. Upstream's
 changes are in [../CHANGELOG.md](../CHANGELOG.md). Open questions and the
 reasoning behind choices are in [DECISIONS.md](DECISIONS.md).
 
+## Round 43 — the mouse in Manage (2026-11-28)
+
+Choices in M53 of [DECISIONS.md](DECISIONS.md).
+
+- Click a row or button to choose it (a second click confirms), scroll with
+  the wheel, and go back with the new "< Back" button at the top left, the
+  mouse's side button, or "Back: return" in the hints. Hovering and right
+  clicks do nothing.
+- Layouts can hide or restyle the Back button (`backButton`, `backText`,
+  `closeText`, `backColor`).
+- The screenshot driver can click; CI checks that clicking Back goes back.
+
 ## Round 42 — confirmations wrap; progress bars (2026-11-28)
 
 Choices in M52 of [DECISIONS.md](DECISIONS.md).

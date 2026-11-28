@@ -100,7 +100,7 @@ public:
         float rowDetailAlpha = 0.7f;        // a result's detail, and a link's status and marker
         std::string linkMarker = ">";       // at the right of a link
         bool showBackButton = true;
-        std::string backText = "‹ Back", closeText = "‹ Close";
+        std::string backText = "< Back", closeText = "< Close";
         float headerAlpha = 0.7f;           // section headers (headerColor)
         SDL_Color separator{ 255, 255, 255, 255 };
         float separatorAlpha = 0.0f;        // a line under headers and between results; 0: none

@@ -801,7 +801,7 @@ The page places the form with a `<form>` element:
 | `rowDetailColor`, `rowDetailAlpha` | Color and opacity of a result's detail on the right, and of a link's status and marker (default `fontColor` at 0.7) |
 | `linkMarker` | Text at the right of a link (default `>`; empty for none) |
 | `backButton` | Show the mouse and touch Back button (default yes; `no` hides it) |
-| `backText`, `closeText` | Button labels (default `‹ Back` and `‹ Close` on the first screen) |
+| `backText`, `closeText` | Button labels (default `< Back` and `< Close` on the first screen; layout fonts draw ASCII only) |
 | `backColor` | Button text color (default `fontColor` at `headerAlpha`) |
 | `headerColor`, `headerAlpha` | Section headers and results' labels (default `fontColor` at 0.7) |
 | `separatorColor`, `separatorAlpha` | A thin line under section headers and between the rows of a results list (default alpha 0: none) |
