@@ -99,6 +99,8 @@ public:
         float disabledAlpha = 0.35f;
         float rowDetailAlpha = 0.7f;        // a result's detail, and a link's status and marker
         std::string linkMarker = ">";       // at the right of a link
+        bool showBackButton = true;
+        std::string backText = "‹ Back", closeText = "‹ Close";
         float headerAlpha = 0.7f;           // section headers (headerColor)
         SDL_Color separator{ 255, 255, 255, 255 };
         float separatorAlpha = 0.0f;        // a line under headers and between results; 0: none
@@ -127,6 +129,7 @@ public:
     enum class FontRole
     {
         Detail,   // rowDetailColor: results' details, links' status and marker
+        Back,     // backColor
         Header,   // headerColor: section headers
         Status,   // statusColor: the status line after an action that did something
         Info,     // infoColor: the status line when nothing happened (cancelled, undone), and prompts
@@ -281,6 +284,7 @@ private:
     {
         std::string text;
         FontManager* font = nullptr;   // null: the normal font, at noteAlpha
+        bool back = false;
         int priority = 2;              // smaller: dropped first when the line is full
     };
 
@@ -337,6 +341,7 @@ private:
     WidgetPainter painter_;
     Style style_;
     FontManager* detailFont_ = nullptr;
+    FontManager* backFont_ = nullptr;
     FontManager* headerFont_ = nullptr;
     FontManager* statusFont_ = nullptr;
     FontManager* infoFont_ = nullptr;

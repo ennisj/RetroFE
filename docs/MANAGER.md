@@ -57,7 +57,7 @@ back the default** returns a setting to RetroFE's built-in default. Where a
 screen writes is a **Saved in** row with the file or folder. Changes RetroFE
 has to load show "after it reloads, when you close Manage".
 
-**Mouse:** Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel moves focus up or down, and the side Back button or the Back hint returns. Hovering and right or middle clicks do nothing. Touch taps work like left clicks.
+**Mouse:** Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel moves focus up or down, and the form’s Back button, the side Back button, or the Back hint returns. Hovering and right or middle clicks do nothing. Touch taps work like left clicks.
 
 **Settings** starts with **Controls** (see [Controls](#controls)), then
 Display (Fullscreen; **Monitor**, which sets `screenNum0` with a numbered display
@@ -800,6 +800,9 @@ The page places the form with a `<form>` element:
 | `onText`, `offText` | How switches read (default `On` / `Off`) |
 | `rowDetailColor`, `rowDetailAlpha` | Color and opacity of a result's detail on the right, and of a link's status and marker (default `fontColor` at 0.7) |
 | `linkMarker` | Text at the right of a link (default `>`; empty for none) |
+| `backButton` | Show the mouse and touch Back button (default yes; `no` hides it) |
+| `backText`, `closeText` | Button labels (default `‹ Back` and `‹ Close` on the first screen) |
+| `backColor` | Button text color (default `fontColor` at `headerAlpha`) |
 | `headerColor`, `headerAlpha` | Section headers and results' labels (default `fontColor` at 0.7) |
 | `separatorColor`, `separatorAlpha` | A thin line under section headers and between the rows of a results list (default alpha 0: none) |
 | `imageBackgroundColor`, `imageBackgroundAlpha` | Backing behind pictures and results' thumbnail boxes (default alpha 0: none) |

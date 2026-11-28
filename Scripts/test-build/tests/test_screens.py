@@ -56,6 +56,14 @@ class ScreensTests(unittest.TestCase):
         self.assertEqual(steps[3]['args'], [' a b  '])
         self.assertEqual(steps[1]['args'], ['hello world', 2])
 
+    def test_click_parse(self):
+        self.assertEqual(screens.parse_script('click 0 1')[0]['args'], [0.0, 1.0])
+        self.assertEqual(screens.parse_script('click 0.25 0.75')[0]['args'], [0.25, 0.75])
+        for command in ('click', 'click 0', 'click 0 1 2', 'click -0.1 0',
+                        'click 0 1.1', 'click nan 0', 'click inf 0', 'click x 0'):
+            with self.subTest(command=command), self.assertRaisesRegex(ValueError, 'line 1:'):
+                screens.parse_script(command)
+
     def test_region_difference(self):
         before = bytes(10 * 10 * 3)
         inside = bytearray(before)

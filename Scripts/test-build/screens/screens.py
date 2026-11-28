@@ -23,6 +23,10 @@ WM_CLOSE = 0x0010
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_CHAR = 0x0102
+WM_MOUSEMOVE = 0x0200
+WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
+MK_LBUTTON = 0x0001
 
 # Windows virtual-key codes by the names scripts use
 KEYS = {
@@ -92,6 +96,13 @@ def parse_script(text):
                     raise ValueError('expected key NAME [xN] [hold SECONDS]')
                 # The 0.1 second default spans several 30 Hz keyboard samples.
                 args = [key_code(match.group(1)), int(match.group(2) or 1), float(match.group(3) or 0.1)]
+            elif command == 'click':
+                fields = remainder.split()
+                if len(fields) != 2:
+                    raise ValueError('expected two client-area fractions')
+                args = [float(value) for value in fields]
+                if not all(math.isfinite(value) and 0 <= value <= 1 for value in args):
+                    raise ValueError('invalid click coordinates')
             elif command in ('type', 'expect-log'):
                 if not remainder:
                     raise ValueError('missing text')
@@ -302,6 +313,14 @@ class Windows:
         if not self.user32.PostMessageW(window_handle, message, wparam, lparam):
             raise OSError('PostMessageW failed')
 
+    def client_size(self, window_handle):
+        rect = self.wintypes.RECT()
+        if not self.user32.GetClientRect(window_handle, self.ctypes.byref(rect)):
+            raise OSError('GetClientRect failed')
+        if rect.right <= 0 or rect.bottom <= 0:
+            raise OSError('empty client area')
+        return rect.right, rect.bottom
+
     def capture(self, window_handle):
         """Capture the client area as RGB pixels."""
         ctypes, wintypes, user32, gdi32 = (self.ctypes, self.wintypes, self.user32, self.gdi32)
@@ -458,6 +477,15 @@ def run(install_dir, script, out, width=960, height=540, timeout=120):
                             # A press while a list is still scrolling to the last one is
                             # dropped (seen on CI: 0.15 s apart, two Rights moved once)
                             pause(0.5)
+                elif operation == 'click':
+                    client_width, client_height = win.client_size(window_handle)
+                    x = min(client_width - 1, int(arguments[0] * client_width))
+                    y = min(client_height - 1, int(arguments[1] * client_height))
+                    position = (x & 0xffff) | ((y & 0xffff) << 16)
+                    win.post(window_handle, WM_MOUSEMOVE, 0, position)
+                    win.post(window_handle, WM_LBUTTONDOWN, MK_LBUTTON, position)
+                    pause(0.1)
+                    win.post(window_handle, WM_LBUTTONUP, 0, position)
                 elif operation == 'type':
                     encoded = arguments[0].encode('utf-16-le')
                     for index in range(0, len(encoded), 2):

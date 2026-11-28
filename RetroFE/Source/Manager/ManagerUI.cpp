@@ -1363,7 +1363,13 @@ void ManagerUI::drawWindow()
         ImGui::TextDisabled("%s", pending.c_str());
     }
 
+    bool backClicked = false;
     if (shown) {
+        ImGui::PushID("form_back");
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
+        backClicked = ImGui::Button(nav_.depth() <= 1 ? "Close" : "Back");
+        ImGui::PopItemFlag();
+        ImGui::PopID();
         view_.draw(*shown, model_);
     }
     else {
@@ -1409,8 +1415,9 @@ void ManagerUI::drawWindow()
     if (!keepOpen) {
         requestClose();
     }
-    else if (goBack) {
-        requestBack();
+    else if (goBack || backClicked) {
+        if ((!backClicked || !screen_ || !screen_->escape()) &&
+            (!backClicked || !view_.cancelConfirm())) requestBack();
     }
     else if (result) {
         handleResult(*result);

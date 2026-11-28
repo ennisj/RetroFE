@@ -156,6 +156,7 @@ void FormWidget::setFont(FontRole role, FontManager* font)
 {
     switch (role) {
     case FontRole::Detail:  detailFont_ = font; break;
+    case FontRole::Back:    backFont_ = font; break;
     case FontRole::Header:  headerFont_ = font; break;
     case FontRole::Status:  statusFont_ = font; break;
     case FontRole::Info:    infoFont_ = font; break;
@@ -601,11 +602,11 @@ void FormWidget::buildRows()
     std::string titleText = Forms::title(*form_, *model_);
     titleStatus_ = style_.titleStatus.empty() ? "" : model_->get(style_.titleStatus);
     titleSeverity_ = titleStatus_.empty() ? Forms::Severity::None : model_->severity(style_.titleStatus);
-    if (style_.showTitle && (!titleText.empty() || !titleStatus_.empty())) {
+    if (style_.showBackButton || (style_.showTitle && (!titleText.empty() || !titleStatus_.empty()))) {
         Row title;
         title.kind = RowKind::Title;
-        title.text = titleText;
-        if (!style_.titleDetail.empty()) {
+        title.text = style_.showTitle ? titleText : "";
+        if (style_.showTitle && !style_.titleDetail.empty()) {
             title.detail = model_->get(style_.titleDetail);   // e.g. changes waiting for a reload
         }
         rows_.push_back(title);
@@ -1428,7 +1429,7 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
     std::vector<HintPart> parts;
     auto add = [&](const std::string& text, FontManager* font = nullptr, int priority = 2) {
         if (!text.empty()) {
-            parts.push_back(HintPart{ text, font, priority });
+            parts.push_back(HintPart{ text, font, false, priority });
         }
     };
     if (editing_) {
@@ -1504,6 +1505,7 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
         hasInformation = true;
     }
     add(backCloses_ ? "Back: close" : "Back: return", nullptr, 3);
+    parts.back().back = true;
     if (!helpPanel_ && field && field->type == FieldType::Link) {
         add(field->help, nullptr, -1);
     }
@@ -1881,8 +1883,19 @@ void FormWidget::draw()
 
         switch (r.kind) {
         case RowKind::Title: {
-            std::string detail = r.detail.empty() ? titleStatus_ : r.detail;
-            if (painter_.textWidth(r.text, size * 1.3f) + painter_.textWidth(detail, size * noteScale) + gap > width) {
+            const bool showBack = style_.showBackButton && !editing_;
+            const std::string& backText = backCloses_ ? style_.closeText : style_.backText;
+            const float backSize = size;
+            const float backWidth = showBack ? std::min(width, painter_.textWidthWith(backFont_, backText, backSize)) : 0.0f;
+            const float offset = showBack ? std::min(width, backWidth + gap) : 0.0f;
+            if (showBack && backWidth > 0.0f) {
+                painter_.textWith(backFont_, backText, left, y + (row - backSize) / 2.0f, backWidth, backSize, style_.headerAlpha);
+                hits_.push_back({left, y, backWidth, row, -2});
+            }
+            const float titleLeft = left + offset;
+            const float available = width - offset;
+            std::string detail = style_.showTitle ? (r.detail.empty() ? titleStatus_ : r.detail) : "";
+            if (painter_.textWidth(r.text, size * 1.3f) + painter_.textWidth(detail, size * noteScale) + gap > available) {
                 const std::string suffix = " changes apply when you close Manage";
                 size_t at = detail.find(suffix);
                 if (at != std::string::npos) detail.replace(at, suffix.size(), " changes waiting");
@@ -1890,17 +1903,17 @@ void FormWidget::draw()
             }
             FontManager* titleFont = severityFont(titleSeverity_, infoFont_);
             const float titleSize = size * 1.3f;
-            float titleWidth = width;
+            float titleWidth = available;
             if (!detail.empty()) {
                 // The title's detail on the right, smaller, as much as the title leaves
                 const float detailSize = size * noteScale;
                 float detailNeeds = painter_.textWidthWith(titleFont, detail, detailSize);
-                Forms::RowSplit split = Forms::splitRow(painter_.textWidth(r.text, titleSize), detailNeeds, width, gap, 0.6f);
+                Forms::RowSplit split = Forms::splitRow(painter_.textWidth(r.text, titleSize), detailNeeds, available, gap, 0.6f);
                 painter_.textWith(titleFont, detail, left + width - std::min(detailNeeds, split.detail),
                                   y + (row - detailSize) / 2.0f, split.detail, detailSize, 1.0f);
                 titleWidth = split.label;
             }
-            painter_.text(r.text, left, y + (row - titleSize) / 2.0f, titleWidth, titleSize, false, 1.0f);
+            painter_.text(r.text, titleLeft, y + (row - titleSize) / 2.0f, titleWidth, titleSize, false, 1.0f);
             break;
         }
         case RowKind::Header: {
@@ -2118,7 +2131,7 @@ void FormWidget::draw()
                 break;
             }
             float alpha = part.font ? 1.0f : style_.noteAlpha;
-            if (part.text == "Back: close" || part.text == "Back: return")
+            if (part.back)
                 hits_.push_back({x, hintY, std::min(room, widths[index]), hintSize, -2});
             painter_.textWith(part.font, part.text, x, hintY, room, hintSize, alpha);
             x += painter_.textWidthWith(part.font, part.text, hintSize) + spacing;
