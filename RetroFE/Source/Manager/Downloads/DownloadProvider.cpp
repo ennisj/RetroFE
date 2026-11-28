@@ -125,7 +125,7 @@ const std::set<std::string>& DownloadProvider::keys()
         // values
         "supported", "unsupported", "running", "runningHere", "installingHere", "checkStatus", "hasWarnings",
         "retroArchInstalled", "needsRetroArch", "hasRetroArch", "name", "description", "folder", "folderPath", "system",
-        "installed", "available", "size", "source", "launcher", "checks", "checksumNote", "progress", "message",
+        "installed", "available", "size", "source", "launcher", "checks", "checksumNote", "progress", "fraction", "message",
         "isInstalled", "canInstall", "canUpdate", "isRetroArchInstalled", "coreSystem", "coresStatus", "hasCoreWarnings", "coresReady",
         // lists, rows and options
         "warnings", "coreWarnings", "emulators", "retroArchLink", "cores", "coreSystems",
@@ -615,6 +615,7 @@ std::string DownloadProvider::get(const std::string& key, const Screen& screen)
     if (key == "needsRetroArch") return yesNo(supported() && coresHere() && !retroArchInstalled());
     if (key == "hasRetroArch") return yesNo(supported() && retroArchInstalled());
     if (key == "progress") return isRunningHere(screen) ? progressText() : "";
+    if (key == "fraction") return !isRunningHere(screen) ? "" : total_ > 0 && !stop_ ? std::to_string(static_cast<double>(done_) / total_) : "busy";
     if (key == "message") {
         auto found = messages_.find(packageOf(screen));
         return found != messages_.end() && !isRunningHere(screen) ? found->second.text : "";

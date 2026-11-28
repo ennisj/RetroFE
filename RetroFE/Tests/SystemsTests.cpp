@@ -630,6 +630,8 @@ static void runSystemsTests()
         std::string error;
         auto form = Forms::parse(Forms::builtinForm("system-add-games"), error);
         check(form && Forms::findField(*form, "system:importFrom"), "folder field parses and binds");
+        auto progress = form ? Forms::findField(*form, "system:importFraction") : nullptr;
+        check(progress && progress->type == Forms::FieldType::Progress, "import progress field");
         checkEqual(f.model.get("system:importSubfolders"), "yes", "subfolders default on");
         std::string chosen = f.root + "/my-games";
         writeFile(chosen + "/game.zip", "game");
@@ -650,6 +652,7 @@ static void runSystemsTests()
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         f.model.update(0.01f);
+        checkEqual(f.model.get("system:importFraction"), "", "finished import hides progress");
         f.settle();
         int copiedSystem = f.indexer.index()->findCollection("Empty");
         check(copiedSystem >= 0 && f.indexer.index()->collections[static_cast<size_t>(copiedSystem)].gameCount == 1,

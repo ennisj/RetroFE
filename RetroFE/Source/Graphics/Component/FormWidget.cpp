@@ -302,7 +302,7 @@ void FormWidget::addWrapped(RowKind kind, const std::string& text, bool indent, 
         width /= noteScale;   // notes are drawn smaller, so more fits on a line
     }
     // isError marks a question that needs an answer, e.g. a confirmation
-    for (const std::string& line : wrap(isError ? "! " + text : text, width)) {
+    for (const std::string& line : wrap(text, width)) {
         Row row;
         row.kind = kind;
         row.text = line;
@@ -489,6 +489,14 @@ void FormWidget::addField(const Field& field)
         case FieldType::Value:
             addValue(field);
             break;
+
+        case FieldType::Progress: {
+            auto value = model_->get(field.bind);
+            if (Forms::parseProgress(value).kind != Forms::ProgressKind::Hidden) {
+                Row row; row.kind = RowKind::Progress; row.field = &field; row.value = value; rows_.push_back(row);
+            }
+            break;
+        }
 
         case FieldType::Image:
             addImage(field);
@@ -1601,7 +1609,13 @@ namespace
     constexpr float buttonGap = 0.5f;
 }
 
-float FormWidget::barHeight() const
+const std::vector<std::string>& FormWidget::barQuestion(const Field& field, float width)
+{
+    std::string question = model_ ? Forms::confirmText(field, *model_) : field.confirm;
+    return wrap(question + " Select again to confirm.", width / noteScale);
+}
+
+float FormWidget::barHeight()
 {
     if (bar_.empty()) {
         return 0.0f;
@@ -1614,7 +1628,8 @@ float FormWidget::barHeight() const
     std::vector<Forms::BarSlot> slots = Forms::layoutBar(widths, contentWidth(), size * buttonGap);
     int lines = slots.empty() ? 0 : slots.back().line + 1;
     bool asking = barFocus_ >= 0 && confirm_.armed() == bar_[barFocus_].field;
-    return size * barGapAbove + (lines + (asking ? 1 : 0)) * rowHeight();
+    size_t questionLines = asking ? barQuestion(*bar_[barFocus_].field, contentWidth()).size() : 0;
+    return Forms::barHeight(lines, questionLines, rowHeight(), size * barGapAbove);
 }
 
 void FormWidget::drawBar(float barTop, float left, float width, float padding)
@@ -1635,10 +1650,11 @@ void FormWidget::drawBar(float barTop, float left, float width, float padding)
     const Field* armed = confirm_.armed();
     if (barFocus_ >= 0 && armed == bar_[barFocus_].field) {
         float noteSize = size * noteScale;
-        std::string question = model_ ? Forms::confirmText(*armed, *model_) : armed->confirm;
-        painter_.textWith(errorFont_, "! " + question + " Select again to confirm.", left, y + (row - noteSize) / 2.0f,
-                          width, noteSize, 1.0f);
-        y += row;
+        for (const std::string& questionLine : barQuestion(*armed, width)) {
+            painter_.textWith(errorFont_, questionLine, left, y + (row - noteSize) / 2.0f,
+                              width, noteSize, 1.0f);
+            y += row;
+        }
     }
     std::vector<float> widths;
     for (const BarButton& button : bar_) {
@@ -1905,6 +1921,19 @@ void FormWidget::draw()
             if (style_.separatorAlpha > 0.0f && i + 1 < rows_.size() && rows_[i + 1].kind == RowKind::Item && rows_[i + 1].field == r.field) {
                 painter_.rect(left, y + row - line / 2.0f, width, line, style_.separator, style_.separatorAlpha * 0.6f);
             }
+            break;
+        }
+        case RowKind::Progress: {
+            auto progress = Forms::parseProgress(r.value);
+            float x = r.field->label.empty() ? left : valueX;
+            float w = r.field->label.empty() ? width : valueWidth;
+            float h = row * std::clamp(style_.progressHeight, 0.0f, 1.0f);
+            float barY = y + (row - h) / 2.0f;
+            if (!r.field->label.empty()) painter_.text(r.field->label, left, textY, labelWidth(), size, false, 1.0f);
+            painter_.rect(x, barY, w, h, style_.progressBackground, style_.progressBackgroundAlpha);
+            float start = 0.0f, fill = progress.fraction;
+            if (progress.kind == Forms::ProgressKind::Busy) { fill = 0.25f; start = (SDL_GetTicks() % 1500) / 1500.0f * (1.0f - fill); }
+            painter_.rect(x + start * w, barY, fill * w, h, style_.progress, style_.progressAlpha);
             break;
         }
         case RowKind::Image: {

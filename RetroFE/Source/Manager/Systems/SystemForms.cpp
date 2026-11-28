@@ -260,6 +260,7 @@ const char* const systemAddForm = R"(
 const char* const addGamesForm = R"(
 <form id="{p}-add-games" title="Add games" bind="{p}:screenTitle">
   <note bind="{p}:status"/>
+  <progress bind="{p}:importFraction"/>
   <folder label="From" bind="{p}:importFrom" status="{p}:importCount" hint="Choose a folder" enabledWhen="!{p}:importCopying"/>
   <toggle label="Include subfolders" bind="{p}:importSubfolders" enabledWhen="!{p}:importCopying"/>
   <toggle label="Copy artwork too" bind="{p}:importArtwork" visibleWhen="{p}:importArtworkFound" enabledWhen="!{p}:importCopying"/>

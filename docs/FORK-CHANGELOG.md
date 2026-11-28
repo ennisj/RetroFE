@@ -4,6 +4,17 @@ What changed in this fork of CoinOPS RetroFE, round by round. Upstream's
 changes are in [../CHANGELOG.md](../CHANGELOG.md). Open questions and the
 reasoning behind choices are in [DECISIONS.md](DECISIONS.md).
 
+## Round 42 — confirmations wrap; progress bars (2026-11-28)
+
+Choices in M52 of [DECISIONS.md](DECISIONS.md).
+
+- A button's confirmation question no longer starts with "!" and wraps above
+  the buttons instead of being cut off.
+- Progress bars on the download screens and in Add games: by bytes while an
+  emulator downloads and unpacks, by files while games are copied, and a
+  sliding bar where there's no total. Layouts can style them (`progressColor`
+  and four more `<form>` attributes).
+
 ## Round 41 — test installs copy by kernel copy (2026-11-28)
 
 Choices in M51 of [DECISIONS.md](DECISIONS.md).

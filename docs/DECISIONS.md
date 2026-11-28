@@ -730,6 +730,21 @@ Made while building the design review (M22); the option not taken in brackets.
   thin characters drop out of small text on Home ("v deos", "Ted s"). It is
   probably the half-size window; check Home on the PC at full size.
 
+### M52. Round 42: confirmations wrap; progress bars — Decided (2026-11-28)
+Your notes from the first real download (RetroArch, Aeon Nox).
+- **A confirmation question has no "!"** and wraps above the button bar instead of ending in "...".
+  The "!" stays on error and warning messages, where it marks them without relying on color.
+- **A progress bar** (`<progress bind="..."/>`, a new field type) under the progress text on the download
+  screens and Add games: filled by bytes while downloading and unpacking, by files while Add games copies,
+  and sliding where there's no total (an AppImage or disk image installing, creating the launcher, scanning).
+  Layouts style it with `progressColor`, `progressAlpha`, `progressBackgroundColor`,
+  `progressBackgroundAlpha` and `progressHeight`; Aeon Nox uses the defaults (its focus color on a faint track).
+- **Not changed:** the window title "RetroFE 0" is the monitor number, from upstream, telling windows apart
+  on several monitors. Focus lost by clicking another window wasn't reproduced; SDL already releases held keys.
+- **Next (round 43): the mouse in layout-drawn screens.** Click a row to focus it and select it, click bar
+  buttons and Yes, wheel scrolls; hovering changes nothing (a stray mouse on a cabinet can't move focus);
+  right-click is left free for context menus later, not Back (your call).
+
 ### M51. Rounds 40–41: staging the large install over the PC's drive — Decided (2026-11-28)
 When the share came back, the large fixture's names were checked against it (only TurboGrafx-16
 was wrong: the share calls it NEC TurboGrafx-16) and it came to about 108 GB, 84 GB of it

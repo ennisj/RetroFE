@@ -151,6 +151,9 @@ void Manager::GameImport::start(Request request, bool copy)
             std::lock_guard<std::mutex> lock(mutex_);
             status_.message = message;
             status_.generation++;
+        }, [this](size_t handled, size_t total) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            status_.filesHandled = handled; status_.filesToCopy = total; status_.generation++;
         });
         std::lock_guard<std::mutex> lock(mutex_);
         done.generation = status_.generation + 1;
@@ -159,7 +162,7 @@ void Manager::GameImport::start(Request request, bool copy)
 }
 
 Manager::GameImport::Status Manager::GameImport::run(const Request& r, bool copy, std::atomic<bool>& stop,
-                                                     Space space, Progress progress)
+                                                     Space space, Progress progress, std::function<void(size_t, size_t)> counts)
 {
     Status result;
     result.copying = copy;
@@ -417,11 +420,15 @@ Manager::GameImport::Status Manager::GameImport::run(const Request& r, bool copy
             }
         }
         size_t at = 0;
+        result.filesToCopy = files.size();
+        if (counts) counts(0, files.size());
         std::set<fs::path> copiedMetadata;
         for (const auto& file : files) {
             if (stop) break;
             try {
             std::string message = "Copying " + std::to_string(++at) + " of " + std::to_string(files.size()) + ": " + file.source.filename().string();
+            result.filesHandled = at;
+            if (counts) counts(at, files.size());
             if (progress) progress(message);
             if (file.meta && fs::exists(file.target)) {
                 std::string name = (fs::path("meta") / file.root.filename() / file.target.filename()).generic_string();

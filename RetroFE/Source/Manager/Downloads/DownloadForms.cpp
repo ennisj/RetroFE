@@ -51,6 +51,7 @@ const char* const downloadEmulatorForm = R"(
   <value label="Launcher" bind="download:launcher" visibleWhen="download:supported"/>
   <note bind="download:checksumNote" visibleWhen="download:supported"/>
   <note bind="download:progress"/>
+  <progress bind="download:fraction"/>
   <note value="Leaving this screen stops the download." visibleWhen="download:installingHere"/>
   <note bind="download:message"/>
   <link label="Cores" open="download-cores" visibleWhen="download:isRetroArchInstalled"/>
@@ -94,6 +95,7 @@ const char* const downloadCoreForm = R"(
   <value label="Comes from" bind="download:source" visibleWhen="download:supported"/>
   <value label="Launcher" bind="download:launcher" visibleWhen="download:supported"/>
   <note bind="download:progress"/>
+  <progress bind="download:fraction"/>
   <note value="Leaving this screen stops the download." visibleWhen="download:installingHere"/>
   <note bind="download:message"/>
   <actions>

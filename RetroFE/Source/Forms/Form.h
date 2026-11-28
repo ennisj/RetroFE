@@ -65,6 +65,7 @@ namespace Forms
         Results,   // selectable rows from the model; Select opens a form for the row
         Link,      // opens another form with the same parameters
         Value,     // read-only label and value, hidden when empty
+        Progress,  // read-only progress bar, hidden when empty
         Image      // an image file whose path comes from the model
     };
 
@@ -73,6 +74,10 @@ namespace Forms
     // (errorColor). Providers say which with Model::severity and Row::severity;
     // a form can fix one for a note with severity="warning".
     enum class Severity { None, Ok, Warning, Error };
+
+    enum class ProgressKind { Hidden, Fraction, Busy };
+    struct ProgressValue { ProgressKind kind = ProgressKind::Hidden; float fraction = 0.0f; };
+    ProgressValue parseProgress(const std::string& text);
 
     // "ok", "warning" and "error" in any case; None for anything else
     Severity parseSeverity(const std::string& text);
@@ -468,6 +473,9 @@ namespace Forms
         int line = 0;
     };
     std::vector<BarSlot> layoutBar(const std::vector<float>& widths, float width, float gap);
+
+    // Height of the bar, including each wrapped confirmation line.
+    float barHeight(int buttonLines, size_t questionLines, float rowHeight, float gapAbove);
 
     // Whether a form id is one of patterns (a layout's forms="settings control*"):
     // the same id, or one starting with what comes before a trailing *. No

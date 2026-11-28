@@ -805,6 +805,9 @@ The page places the form with a `<form>` element:
 | `infoColor` | The message when nothing happened (cancelled, undone, nothing to do) and "press it now" prompts (default `fontColor`) |
 | `errorColor` | Error messages, and the question of a button waiting for confirmation (default `fontColor`) |
 | `confirmBackgroundColor`, `confirmBackgroundAlpha` | Tint over a button waiting for a second Select to confirm (default alpha 0: none) |
+| `progressColor`, `progressAlpha` | Progress fill (default `focusBackgroundColor` at 1) |
+| `progressBackgroundColor`, `progressBackgroundAlpha` | Progress track (default `fontColor` at 0.15) |
+| `progressHeight` | Progress bar height as a fraction of the row (default 0.3) |
 | `warningColor` | Statuses, values, notes and results' details RetroFE marks as a warning, e.g. "Won't start", "Missing" (default `errorColor`) |
 | `successColor` | The same marked as good news (default `statusColor`); `errorColor` is used for ones marked broken |
 | `buttonColor`, `buttonAlpha` | Behind the pinned bar's buttons that aren't focused (default white at 0.06; alpha 0: none). The focused one gets `focusImage` or the focus background. |
@@ -944,6 +947,7 @@ one with `layouts/<layout>/forms/<screen>.xml`:
 | `list` | A read-only list (`empty` is shown when there's nothing in it) |
 | `note` | Text: `value`, or with `bind` a value from RetroFE; hidden when empty. `severity="warning"` (or `error`, `ok`) colors it when RetroFE doesn't say; `panel="yes"` puts it in a help panel instead of the rows when the page has one. |
 | `value` | A label and a read-only value, e.g. `<value label="Year" bind="game:year"/>`; hidden when empty |
+| `progress` | A progress bar bound to a fraction from 0 to 1, or `busy` for an indeterminate bar; hidden when empty or invalid |
 | `image` | A picture whose file `bind` gives, `rows` high (default 4), keeping its shape; hidden when there's no file or it can't be loaded |
 | `button` | Runs an `action`. With `confirm="Delete this game?"` the first Select asks that, and a second one runs it; anything else cancels. `{bind:<key>}` in the question is that binding's value when it's asked, e.g. `confirm="Download {bind:download:name}?"`. `primary="yes"` applies to a button in the pinned `<actions>` bar. It marks the button that saves the fields; its Page down hint turns green after an edit when it can run. |
 | `link` | Opens the screen `open` (a form id), with this screen's parameters; `status` is shown on the right; help appears in the help panel, or on the hint line when there is no panel (ImGui: a tooltip) |
@@ -987,7 +991,8 @@ screen in between starts over.
 The message an action leaves is green when it did something, red (with a
 `!`) for an error or a warning, and plain when nothing happened: a capture
 cancelled or timed out, Undo changes, "is already ..." (the layout's
-`infoColor`, below).
+`infoColor`, below). Confirmation questions use the error color without a `!`;
+a long question wraps above the button bar.
 
 `bind` says what a field shows and changes:
 

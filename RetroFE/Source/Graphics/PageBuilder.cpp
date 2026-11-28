@@ -1220,6 +1220,11 @@ void PageBuilder::buildForms(xml_node<>* layout, Page* page, int monitor)
 		style.imageBackgroundAlpha = number(componentXml, "imageBackgroundAlpha", style.imageBackgroundAlpha);
 		style.confirmBackground = color(componentXml, "confirmBackgroundColor", style.confirmBackground);
 		style.confirmBackgroundAlpha = number(componentXml, "confirmBackgroundAlpha", style.confirmBackgroundAlpha);
+		style.progress = color(componentXml, "progressColor", style.focusBackground);
+		style.progressAlpha = number(componentXml, "progressAlpha", style.progressAlpha);
+		style.progressBackground = color(componentXml, "progressBackgroundColor", color(componentXml, "fontColor", fontColor_));
+		style.progressBackgroundAlpha = number(componentXml, "progressBackgroundAlpha", style.progressBackgroundAlpha);
+		style.progressHeight = number(componentXml, "progressHeight", style.progressHeight);
 		style.button = color(componentXml, "buttonColor", style.button);
 		style.buttonAlpha = number(componentXml, "buttonAlpha", style.buttonAlpha);
 		style.titleStatus = text(componentXml, "titleStatus", style.titleStatus);

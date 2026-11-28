@@ -403,6 +403,15 @@ void FormView::drawField(const Field& field, Forms::Model& model)
         break;
     }
 
+    case FieldType::Progress: {
+        auto progress = Forms::parseProgress(model.get(field.bind));
+        if (progress.kind != Forms::ProgressKind::Hidden) {
+            if (!field.label.empty()) { ImGui::TextUnformatted(field.label.c_str()); ImGui::SameLine(labelWidth()); }
+            float fraction = progress.kind == Forms::ProgressKind::Busy ? -1.0f * (float)ImGui::GetTime() : progress.fraction;
+            ImGui::ProgressBar(fraction, ImVec2(-1, 0), "");
+        }
+        break;
+    }
     case FieldType::Image:
         drawImage(field, model);
         break;
@@ -562,8 +571,7 @@ void FormView::drawButton(const Field& field, Forms::Model& model, bool inRow)
     if (confirm_.armed() == &field) {
         ImGui::AlignTextToFramePadding();
         std::string question = Forms::confirmText(field, model);
-        ImGui::TextUnformatted(question.c_str());
-        ImGui::SameLine();
+        ImGui::TextWrapped("%s", question.c_str());
         if (ImGui::Button("Yes") && confirm_.select(field) && problem.empty()) {
             result_ = model.runAction(field.action);
         }

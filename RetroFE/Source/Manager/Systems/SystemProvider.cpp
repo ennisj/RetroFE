@@ -1357,6 +1357,11 @@ std::string SystemProvider::get(const std::string& key, const Screen& screen)
         return "Artwork for " + std::to_string(state.artworkGames) + " of " + std::to_string(state.found) + " games"
             + (state.systemArtwork ? ", and the system's art" : "");
     }
+    if (key == "importFraction") {
+        auto state = import_.status();
+        if (!state.running) return "";
+        return state.copying && state.filesToCopy ? std::to_string(static_cast<double>(state.filesHandled) / state.filesToCopy) : "busy";
+    }
     if (key == "importRunning") return yesNo(import_.status().running);
     if (key == "importCopying") { auto state = import_.status(); return yesNo(state.running && state.copying); }
     if (key == "importCount") {
