@@ -1,11 +1,13 @@
 # Stage a fixture and create a test install. See README.md.
-import argparse, datetime, os, posixpath, re, shutil, sys
+import argparse, datetime, errno, os, posixpath, re, shutil, sys, time
 # The scripts run with python -I, which leaves this folder off sys.path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from testdrive import Local, Smb, prepare_build, deploy_build, check_dlls
 
 ONESAUCE = '/mnt/remotes/JOHN-DESKTOP_OneSauce'
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
+RETRY_DELAY = 15
+RETRY_TRIES = 20
 
 
 def valid_path(path):
@@ -75,6 +77,34 @@ def inspect_sources(sources, entries, dry_run=False):
     return available
 
 
+class SizeMismatch(OSError):
+    pass
+
+
+def copy_file(drive, src, dest):
+    for attempt in range(1, RETRY_TRIES + 1):
+        step = 'open'
+        try:
+            with open(src, 'rb') as inp, drive.open(dest, 'wb') as out:
+                step = 'write'
+                shutil.copyfileobj(inp, out)
+                step = 'flush'
+                out.flush()
+                if isinstance(drive, Local):
+                    step = 'fsync'
+                    os.fsync(out.fileno())
+                step = 'close'
+            step = 'size check'
+            if drive.getsize(dest) != os.path.getsize(src):
+                raise SizeMismatch(errno.EIO, 'Copied file size differs from source', dest)
+            return
+        except OSError as e:
+            if attempt == RETRY_TRIES or not isinstance(e, SizeMismatch) and e.errno not in (errno.EAGAIN, errno.EBUSY):
+                raise
+            print(f'Busy at {step}, copying again in {RETRY_DELAY} s (try {attempt + 1} of {RETRY_TRIES}): {dest}')
+            time.sleep(RETRY_DELAY)
+
+
 def stage(drive, name, sources, entries):
     copied = skipped = size = 0
     for section, src, target, _ in entries:
@@ -99,8 +129,7 @@ def stage(drive, name, sources, entries):
                 skipped += 1
                 continue
             drive.makedirs(drive.dirname(dest))
-            with open(path, 'rb') as inp, drive.open(dest, 'wb') as out:
-                shutil.copyfileobj(inp, out)
+            copy_file(drive, path, dest)
             copied += 1
             size += length
     print(f'Copied {copied}, skipped {skipped} files ({size / 1000000:.2f} MB copied)')

@@ -1,4 +1,4 @@
-import contextlib, hashlib, io, os, pathlib, sys, tempfile, unittest, zipfile
+import contextlib, errno, hashlib, io, os, pathlib, sys, tempfile, unittest, zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
@@ -120,6 +120,58 @@ class TestBuild(Fixture, unittest.TestCase):
         self.assertEqual(len(list((self.drive / 'backups').glob('RetroFE-Starter-*/keep'))), 1)
         self.assertEqual((bare / 'keep').read_text(), 'bare')
         self.assertEqual([p.name for p in bare.iterdir()], ['keep'])
+
+    def test_fsync_retries_whole_file(self):
+        self.manifest.write_text('NES/roms/a.nes\n')
+        source = self.source / 'NES/roms/a.nes'
+        source.write_bytes(b'complete file data')
+        out = io.StringIO()
+        with patch.object(maker, 'RETRY_DELAY', 0), \
+             patch.object(maker.os, 'fsync', side_effect=[BlockingIOError(errno.EAGAIN, 'busy'), BlockingIOError(errno.EAGAIN, 'busy'), None]) as sync, \
+             contextlib.redirect_stdout(out):
+            self.assertEqual(self.run_make(), 0)
+        self.assertEqual(sync.call_count, 3)
+        self.assertEqual((self.drive / 'fixtures/starter/NES/roms/a.nes').read_bytes(), source.read_bytes())
+        self.assertEqual(out.getvalue().count('Busy at fsync, copying again'), 2)
+
+    def test_flush_and_size_mismatch_retry(self):
+        source = self.source / 'NES/roms/a.nes'
+        dest = str(self.drive / 'file')
+        drive = testdrive.Local(str(self.drive))
+        real_open = drive.open
+        class FailFlush:
+            def __init__(self, wrapped): self.wrapped = wrapped
+            def __enter__(self): return self
+            def __exit__(self, *args): return self.wrapped.__exit__(*args)
+            def write(self, data): return self.wrapped.write(data)
+            def flush(self): raise OSError(errno.EBUSY, 'busy')
+        opened = []
+        def open_file(path, mode):
+            f = real_open(path, mode)
+            opened.append(path)
+            return FailFlush(f) if len(opened) == 1 else f
+        out = io.StringIO()
+        with patch.object(maker, 'RETRY_DELAY', 0), patch.object(drive, 'open', side_effect=open_file), \
+             patch.object(drive, 'getsize', side_effect=[0, source.stat().st_size]), contextlib.redirect_stdout(out):
+            maker.copy_file(drive, str(source), dest)
+        self.assertEqual(len(opened), 3)
+        self.assertEqual(pathlib.Path(dest).read_bytes(), source.read_bytes())
+        self.assertIn('Busy at flush', out.getvalue())
+        self.assertIn('Busy at size check', out.getvalue())
+
+    def test_retry_limit_and_other_errors(self):
+        self.manifest.write_text('NES/roms/a.nes\n')
+        for error, expected_calls, expected_retries in [(errno.EAGAIN, 20, 19), (errno.EACCES, 1, 0)]:
+            with self.subTest(error=error):
+                out, err = io.StringIO(), io.StringIO()
+                with patch.object(maker, 'RETRY_DELAY', 0), \
+                     patch.object(maker.os, 'fsync', side_effect=OSError(error, 'failure')) as sync, \
+                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    self.assertEqual(self.run_make(), 1)
+                self.assertEqual(sync.call_count, expected_calls)
+                self.assertEqual(out.getvalue().count('Busy at fsync'), expected_retries)
+                self.assertIn('failure', err.getvalue())
+                (self.drive / 'fixtures/starter/NES/roms/a.nes').unlink()
 
     def test_no_dlls(self):
         # Without the DLL submodule a new install would not start: stop instead
