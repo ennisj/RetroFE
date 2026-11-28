@@ -1,5 +1,5 @@
 # Large test install: full game lists and metadata for Manage and Browse.
-# Folder names other than MAME, Nintendo Entertainment System and Sega Genesis are unconfirmed.
+# Folder names checked against the OneSauce share on 2026-11-28 (about 108 GB; SNES roms include 84 GB of MSU-1 audio).
 # Check with --dry-run when the share is back; a roms/ line that is missing stops the run,
 # so fix or remove it. ROMs and artwork stay on the share, not in the repository.
 
@@ -68,12 +68,12 @@ Nintendo Game Boy Advance/medium_artwork/logo/ ?
 Nintendo Game Boy Advance/medium_artwork/artwork_front/ ?
 Nintendo Game Boy Advance/medium_artwork/story/ ?
 
-# TurboGrafx-16
-TurboGrafx-16/roms/
-TurboGrafx-16/system_artwork/ ?
-TurboGrafx-16/medium_artwork/logo/ ?
-TurboGrafx-16/medium_artwork/artwork_front/ ?
-TurboGrafx-16/medium_artwork/story/ ?
+# NEC TurboGrafx-16
+NEC TurboGrafx-16/roms/
+NEC TurboGrafx-16/system_artwork/ ?
+NEC TurboGrafx-16/medium_artwork/logo/ ?
+NEC TurboGrafx-16/medium_artwork/artwork_front/ ?
+NEC TurboGrafx-16/medium_artwork/story/ ?
 
 [appdata]
 meta/hyperlist/MAME.xml ?
@@ -85,4 +85,4 @@ meta/hyperlist/Atari 2600.xml ?
 meta/hyperlist/Nintendo Game Boy.xml ?
 meta/hyperlist/Nintendo Game Boy Color.xml ?
 meta/hyperlist/Nintendo Game Boy Advance.xml ?
-meta/hyperlist/TurboGrafx-16.xml ?
+meta/hyperlist/NEC TurboGrafx-16.xml ?

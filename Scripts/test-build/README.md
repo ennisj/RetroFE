@@ -37,7 +37,7 @@ python3 Scripts/test-build/make_test_install.py --fixtures large --path /mnt/rem
 
 On the PC, start `RetroFE-Large\retrofe\retrofe.exe`:
 
-1. In Manage, choose **Add a launcher > Download an emulator > RetroArch**, then download these RetroArch cores: `fceumm` (NES), `snes9x` (SNES), `genesis_plus_gx` (Genesis and Master System), `stella` (Atari 2600), `gambatte` (Game Boy and Game Boy Color), `mgba` (Game Boy Advance), `mednafen_pce_fast` (TurboGrafx-16), and `mame2003_plus` (MAME; OneSauce's MAME sets are for it). Each core install creates a `RetroArch <core>` launcher.
+1. In Manage, choose **Add a launcher > Download an emulator > RetroArch**, then download these RetroArch cores: `fceumm` (NES), `snes9x` (SNES), `genesis_plus_gx` (Genesis and Master System), `stella` (Atari 2600), `gambatte` (Game Boy and Game Boy Color), `mgba` (Game Boy Advance), `mednafen_pce_fast` (NEC TurboGrafx-16), and `mame2003_plus` (MAME; OneSauce's MAME sets are for it). Each core install creates a `RetroArch <core>` launcher.
 2. Add a system for each staged system, choosing its launcher above and naming it to match the staged folder.
 3. Add games from each staged `collections\<System>\roms` folder with **Copy artwork too** and **Copy titles and years too** on.
 4. In Browse, check for real titles and years where the hyperlist has them, check artwork, and start a game from each system. Record how long the first start and Add games take, and anything slow or wrong in lists of about 1,000 games.
