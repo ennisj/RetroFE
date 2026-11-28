@@ -4,6 +4,15 @@ What changed in this fork of CoinOPS RetroFE, round by round. Upstream's
 changes are in [../CHANGELOG.md](../CHANGELOG.md). Open questions and the
 reasoning behind choices are in [DECISIONS.md](DECISIONS.md).
 
+## Round 41 — test installs copy by kernel copy (2026-11-28)
+
+Choices in M51 of [DECISIONS.md](DECISIONS.md).
+
+- `make_test_install.py` copies to a mounted drive with `shutil.copyfile`.
+  Python's read/write copy lost data on large files over the PC's CIFS mount
+  every time (round 40's retries couldn't help); the kernel copy gives the
+  right bytes. The retries and size check stay.
+
 ## Round 40 — the large test install over the PC's drive (2026-11-28)
 
 Choices in M51 of [DECISIONS.md](DECISIONS.md).
