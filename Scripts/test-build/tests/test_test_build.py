@@ -121,42 +121,46 @@ class TestBuild(Fixture, unittest.TestCase):
         self.assertEqual((bare / 'keep').read_text(), 'bare')
         self.assertEqual([p.name for p in bare.iterdir()], ['keep'])
 
-    def test_fsync_retries_whole_file(self):
-        self.manifest.write_text('NES/roms/a.nes\n')
-        source = self.source / 'NES/roms/a.nes'
-        source.write_bytes(b'complete file data')
-        out = io.StringIO()
-        with patch.object(maker, 'RETRY_DELAY', 0), \
-             patch.object(maker.os, 'fsync', side_effect=[BlockingIOError(errno.EAGAIN, 'busy'), BlockingIOError(errno.EAGAIN, 'busy'), None]) as sync, \
-             contextlib.redirect_stdout(out):
-            self.assertEqual(self.run_make(), 0)
-        self.assertEqual(sync.call_count, 3)
-        self.assertEqual((self.drive / 'fixtures/starter/NES/roms/a.nes').read_bytes(), source.read_bytes())
-        self.assertEqual(out.getvalue().count('Busy at fsync, copying again'), 2)
-
-    def test_flush_and_size_mismatch_retry(self):
+    def test_local_copy_uses_copyfile(self):
         source = self.source / 'NES/roms/a.nes'
         dest = str(self.drive / 'file')
         drive = testdrive.Local(str(self.drive))
-        real_open = drive.open
-        class FailFlush:
-            def __init__(self, wrapped): self.wrapped = wrapped
-            def __enter__(self): return self
-            def __exit__(self, *args): return self.wrapped.__exit__(*args)
-            def write(self, data): return self.wrapped.write(data)
-            def flush(self): raise OSError(errno.EBUSY, 'busy')
-        opened = []
-        def open_file(path, mode):
-            f = real_open(path, mode)
-            opened.append(path)
-            return FailFlush(f) if len(opened) == 1 else f
-        out = io.StringIO()
-        with patch.object(maker, 'RETRY_DELAY', 0), patch.object(drive, 'open', side_effect=open_file), \
-             patch.object(drive, 'getsize', side_effect=[0, source.stat().st_size]), contextlib.redirect_stdout(out):
+        with patch.object(maker, 'RETRY_DELAY', 0), \
+             patch.object(maker.shutil, 'copyfile', wraps=maker.shutil.copyfile) as copy:
             maker.copy_file(drive, str(source), dest)
-        self.assertEqual(len(opened), 3)
+        copy.assert_called_once_with(str(source), dest)
         self.assertEqual(pathlib.Path(dest).read_bytes(), source.read_bytes())
-        self.assertIn('Busy at flush', out.getvalue())
+
+    def test_copy_retries_whole_file(self):
+        source = self.source / 'NES/roms/a.nes'
+        dest = str(self.drive / 'file')
+        drive = testdrive.Local(str(self.drive))
+        real_copy = maker.shutil.copyfile
+        out = io.StringIO()
+        with patch.object(maker, 'RETRY_DELAY', 0), \
+             patch.object(maker.shutil, 'copyfile') as copy, \
+             contextlib.redirect_stdout(out):
+            def retry(src, dst):
+                if copy.call_count <= 2: raise OSError(errno.EAGAIN, 'busy')
+                return real_copy(src, dst)
+            copy.side_effect = retry
+            maker.copy_file(drive, str(source), dest)
+        self.assertEqual(copy.call_count, 3)
+        self.assertEqual(pathlib.Path(dest).read_bytes(), source.read_bytes())
+        self.assertEqual(out.getvalue().count('Busy at copy, copying again'), 2)
+
+    def test_size_mismatch_retry(self):
+        source = self.source / 'NES/roms/a.nes'
+        dest = str(self.drive / 'file')
+        drive = testdrive.Local(str(self.drive))
+        out = io.StringIO()
+        with patch.object(maker, 'RETRY_DELAY', 0), \
+             patch.object(drive, 'getsize', side_effect=[0, source.stat().st_size]), \
+             patch.object(maker.shutil, 'copyfile', wraps=maker.shutil.copyfile) as copy, \
+             contextlib.redirect_stdout(out):
+            maker.copy_file(drive, str(source), dest)
+        self.assertEqual(copy.call_count, 2)
+        self.assertEqual(pathlib.Path(dest).read_bytes(), source.read_bytes())
         self.assertIn('Busy at size check', out.getvalue())
 
     def test_retry_limit_and_other_errors(self):
@@ -165,13 +169,12 @@ class TestBuild(Fixture, unittest.TestCase):
             with self.subTest(error=error):
                 out, err = io.StringIO(), io.StringIO()
                 with patch.object(maker, 'RETRY_DELAY', 0), \
-                     patch.object(maker.os, 'fsync', side_effect=OSError(error, 'failure')) as sync, \
+                     patch.object(maker.shutil, 'copyfile', side_effect=OSError(error, 'failure')) as copy, \
                      contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                     self.assertEqual(self.run_make(), 1)
-                self.assertEqual(sync.call_count, expected_calls)
-                self.assertEqual(out.getvalue().count('Busy at fsync'), expected_retries)
+                self.assertEqual(copy.call_count, expected_calls)
+                self.assertEqual(out.getvalue().count('Busy at copy'), expected_retries)
                 self.assertIn('failure', err.getvalue())
-                (self.drive / 'fixtures/starter/NES/roms/a.nes').unlink()
 
     def test_no_dlls(self):
         # Without the DLL submodule a new install would not start: stop instead
@@ -305,6 +308,15 @@ class TestSmb(Fixture, unittest.TestCase):
     def run_make(self, *extra):
         with patch.object(sys, 'argv', ['make', '--fixtures', 'starter', '--source', str(self.source), '--host', 'host', '--share', 'share', '--credentials', self.credentials, *extra]):
             return maker.main()
+
+    def test_copy_uses_drive_open(self):
+        drive = testdrive.Smb('host', 'share', self.credentials)
+        source = self.source / 'NES/roms/a.nes'
+        dest = drive.join('file')
+        with patch.object(maker, 'RETRY_DELAY', 0), patch.object(drive, 'open', wraps=drive.open) as opened:
+            maker.copy_file(drive, str(source), dest)
+        opened.assert_called_once_with(dest, 'wb')
+        self.assertEqual((self.drive / 'file').read_bytes(), source.read_bytes())
 
     def test_smb_matches_local(self):
         def tree(root):

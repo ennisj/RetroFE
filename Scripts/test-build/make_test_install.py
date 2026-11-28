@@ -85,15 +85,18 @@ def copy_file(drive, src, dest):
     for attempt in range(1, RETRY_TRIES + 1):
         step = 'open'
         try:
-            with open(src, 'rb') as inp, drive.open(dest, 'wb') as out:
-                step = 'write'
-                shutil.copyfileobj(inp, out)
-                step = 'flush'
-                out.flush()
-                if isinstance(drive, Local):
-                    step = 'fsync'
-                    os.fsync(out.fileno())
-                step = 'close'
+            # The CIFS mount refuses large files written with read/write loops;
+            # kernel copies work on that drive.
+            if isinstance(drive, Local):
+                step = 'copy'
+                shutil.copyfile(src, dest)
+            else:
+                with open(src, 'rb') as inp, drive.open(dest, 'wb') as out:
+                    step = 'write'
+                    shutil.copyfileobj(inp, out)
+                    step = 'flush'
+                    out.flush()
+                    step = 'close'
             step = 'size check'
             if drive.getsize(dest) != os.path.getsize(src):
                 raise SizeMismatch(errno.EIO, 'Copied file size differs from source', dest)
