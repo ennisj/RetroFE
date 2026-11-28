@@ -4,6 +4,16 @@ What changed in this fork of CoinOPS RetroFE, round by round. Upstream's
 changes are in [../CHANGELOG.md](../CHANGELOG.md). Open questions and the
 reasoning behind choices are in [DECISIONS.md](DECISIONS.md).
 
+## Round 40 — the large test install over the PC's drive (2026-11-28)
+
+Choices in M51 of [DECISIONS.md](DECISIONS.md).
+
+- `make_test_install.py` copies a file again when the PC refuses its data for a
+  moment (EAGAIN or EBUSY, seen at fsync over CIFS), up to 20 times, 15 seconds
+  apart; staging the 108 GB large fixture stopped every few minutes without it.
+- The large fixture's TurboGrafx-16 folder is NEC TurboGrafx-16, as on the share;
+  the other names were right.
+
 ## Round 39 — emulator downloads on Linux and macOS (2026-11-27)
 
 Unit tests: 8,577 → 9,273 checks (Windows CI); Linux and macOS pass too.
