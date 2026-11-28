@@ -291,6 +291,7 @@ namespace
             }
             if (field.type == Forms::FieldType::Note && Forms::noteText(field, model).empty()) continue;
             if (field.type == Forms::FieldType::Value && model.get(field.bind).empty()) continue;
+            if (field.type == Forms::FieldType::Progress && Forms::parseProgress(model.get(field.bind)).kind == Forms::ProgressKind::Hidden) continue;
             result.push_back(&field);
         }
     }
@@ -343,6 +344,15 @@ static Test::Suite downloadScreens("download screens", [] {
         f.model->update(0.01f);
         check(f.httpMade == 0, "no Http made");
         check(!fs::exists(root + "/manage/downloads"), "nothing written");
+    });
+
+    run("download screens: progress fields are present", [] {
+        for (const char* id : {"download-emulator", "download-core"}) {
+            std::string error;
+            auto form = Forms::parse(Forms::builtinForm(id), error);
+            auto field = form ? Forms::findField(*form, "download:fraction") : nullptr;
+            check(field && field->type == Forms::FieldType::Progress, std::string(id) + " progress field");
+        }
     });
 
     run("download screens: where downloads aren't supported, only the note", [&] {
@@ -557,13 +567,17 @@ static Test::Suite downloadScreens("download screens", [] {
         check(f.model->runAction("download.install").ok, "Install starts");
         // The service reports 0 bytes first; the fake then sits at half of 3 MB
         check(f.waitFor("download:progress", "Downloading 1 of 3 MB"), "downloading, in MB: " + f.model->get("download:progress"));
+        auto fraction = Forms::parseProgress(f.model->get("download:fraction"));
+        check(fraction.kind == Forms::ProgressKind::Fraction && fraction.fraction > 0 && fraction.fraction < 1, "known download fraction");
         check(f.model->get("download:runningHere") == "yes" && f.model->get("download:installingHere") == "yes", "Stop and the leaving note show");
         checkEqual(f.model->actionProblem("download.remove"), "Wait for the current download to finish, or stop it.", "one job at a time");
         Forms::Model::Result stopped = f.model->runAction("download.stop");
         check(stopped.ok && f.model->get("download:running") == "yes", "Stop requests cancellation");
         checkEqual(f.model->get("download:progress"), "Stopping...", "stopping shown");
+        checkEqual(f.model->get("download:fraction"), "busy", "stopping is indeterminate");
         checkEqual(f.model->actionProblem("download.install"), "Stopping...", "another install waits");
         check(f.waitForJob(), "stopped job collected");
+        checkEqual(f.model->get("download:fraction"), "", "finished job hides progress");
         checkEqual(f.model->get("download:message"), "Stopped. Install again to continue where it left off.", "it says so");
         check(f.model->severity("download:message") == Forms::Severity::Warning, "as a warning");
         check(!fs::exists(root + "/launchers.windows/DuckStation.conf") && !fs::exists(root + "/emulators/DuckStation"), "nothing installed");

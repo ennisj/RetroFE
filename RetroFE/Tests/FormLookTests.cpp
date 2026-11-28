@@ -72,6 +72,19 @@ namespace
 }
 
 static Test::Suite formLookSuite("form look", [] {
+    run("progress values and field parsing", [] {
+        using Forms::ProgressKind;
+        check(Forms::parseProgress("").kind == ProgressKind::Hidden, "empty");
+        check(Forms::parseProgress("junk").kind == ProgressKind::Hidden, "invalid");
+        check(Forms::parseProgress("busy").kind == ProgressKind::Busy, "busy");
+        for (const auto& example : std::vector<std::pair<std::string, float>>{{"0", 0}, {"0.5", 0.5f}, {"1.7", 1}, {"-0.2", 0}}) {
+            auto value = Forms::parseProgress(example.first);
+            check(value.kind == ProgressKind::Fraction && value.fraction == example.second, example.first);
+        }
+        auto form = parsed(R"(<form id="t"><progress bind="x" visibleWhen="y"/></form>)");
+        check(form && form->fields.size() == 1 && form->fields[0].type == Forms::FieldType::Progress && form->fields[0].visibleWhen == "y", "progress field");
+    });
+
     run("form look: severities parse from their names, and anything else is none", [] {
         check(Forms::parseSeverity("ok") == Severity::Ok, "ok");
         check(Forms::parseSeverity("Warning") == Severity::Warning, "Warning, any case");

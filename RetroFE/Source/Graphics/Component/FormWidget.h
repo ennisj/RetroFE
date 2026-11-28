@@ -106,6 +106,9 @@ public:
         float imageBackgroundAlpha = 0.0f;  // behind pictures and thumbnails; 0: none
         SDL_Color confirmBackground{ 255, 255, 255, 255 };
         float confirmBackgroundAlpha = 0.0f; // over a button waiting for confirmation; 0: none
+        SDL_Color progress{ 255, 255, 255, 255 };
+        SDL_Color progressBackground{ 255, 255, 255, 255 };
+        float progressAlpha = 1.0f, progressBackgroundAlpha = 0.15f, progressHeight = 0.3f;
         SDL_Color button{ 255, 255, 255, 255 };
         float buttonAlpha = 0.06f;          // behind the pinned bar's buttons that aren't focused; 0: none
         std::string onText = "On";
@@ -230,7 +233,7 @@ private:
 
     enum class RowKind
     {
-        Title, Header, Field, Note,
+        Title, Header, Field, Note, Progress,
         Item,     // a row of a Results field
         Value,    // a Value field, or a further line of its value
         Image,    // an Image field, spanning `span` rows

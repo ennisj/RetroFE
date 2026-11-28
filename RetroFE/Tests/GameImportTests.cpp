@@ -51,7 +51,9 @@ static Test::Suite imports("game imports", [] {
         std::atomic<bool> stop{ false };
         auto count = GameImport::run(r, false, stop);
         check(count.metadataFound && count.artworkFound, "trailing separator finds siblings");
-        auto first = GameImport::run(r, true, stop);
+        std::vector<size_t> counts;
+        auto first = GameImport::run(r, true, stop, {}, {}, [&](size_t handled, size_t total) { if (total) counts.push_back(handled); });
+        check(!counts.empty() && counts.front() == 0 && counts.back() == first.filesToCopy && first.filesHandled == first.filesToCopy, "copy counts advance to total");
         check(first.copied == 1 && first.artworkCopied == 1 && fs::exists(r.installRoot / "manage/metadata/.reimport"), "copy requests import");
         auto again = GameImport::run(r, true, stop);
         check(again.message.find("T.xml was already there") != std::string::npos && again.message.find("T.extra.xml was already there") != std::string::npos && again.message.find("kept your") == std::string::npos, "both siblings already present");

@@ -47,6 +47,7 @@ namespace
         { "link",    Forms::FieldType::Link },
         { "value",   Forms::FieldType::Value },
         { "image",   Forms::FieldType::Image },
+        { "progress", Forms::FieldType::Progress },
     };
 
     std::string attribute(const xml_node<>* node, const char* name)
@@ -160,6 +161,14 @@ namespace
 
 namespace Forms
 {
+
+ProgressValue parseProgress(const std::string& text)
+{
+    if (text == "busy") return { ProgressKind::Busy, 0.0f };
+    float value = 0.0f;
+    if (!parseNumber(text, value)) return {};
+    return { ProgressKind::Fraction, std::clamp(value, 0.0f, 1.0f) };
+}
 
 bool isTruthy(const std::string& value)
 {

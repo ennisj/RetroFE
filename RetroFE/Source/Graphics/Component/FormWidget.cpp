@@ -490,6 +490,14 @@ void FormWidget::addField(const Field& field)
             addValue(field);
             break;
 
+        case FieldType::Progress: {
+            auto value = model_->get(field.bind);
+            if (Forms::parseProgress(value).kind != Forms::ProgressKind::Hidden) {
+                Row row; row.kind = RowKind::Progress; row.field = &field; row.value = value; rows_.push_back(row);
+            }
+            break;
+        }
+
         case FieldType::Image:
             addImage(field);
             break;
@@ -1913,6 +1921,19 @@ void FormWidget::draw()
             if (style_.separatorAlpha > 0.0f && i + 1 < rows_.size() && rows_[i + 1].kind == RowKind::Item && rows_[i + 1].field == r.field) {
                 painter_.rect(left, y + row - line / 2.0f, width, line, style_.separator, style_.separatorAlpha * 0.6f);
             }
+            break;
+        }
+        case RowKind::Progress: {
+            auto progress = Forms::parseProgress(r.value);
+            float x = r.field->label.empty() ? left : valueX;
+            float w = r.field->label.empty() ? width : valueWidth;
+            float h = row * std::clamp(style_.progressHeight, 0.0f, 1.0f);
+            float barY = y + (row - h) / 2.0f;
+            if (!r.field->label.empty()) painter_.text(r.field->label, left, textY, labelWidth(), size, false, 1.0f);
+            painter_.rect(x, barY, w, h, style_.progressBackground, style_.progressBackgroundAlpha);
+            float start = 0.0f, fill = progress.fraction;
+            if (progress.kind == Forms::ProgressKind::Busy) { fill = 0.25f; start = (SDL_GetTicks() % 1500) / 1500.0f * (1.0f - fill); }
+            painter_.rect(x + start * w, barY, fill * w, h, style_.progress, style_.progressAlpha);
             break;
         }
         case RowKind::Image: {
