@@ -730,17 +730,20 @@ Made while building the design review (M22); the option not taken in brackets.
   thin characters drop out of small text on Home ("v deos", "Ted s"). It is
   probably the half-size window; check Home on the PC at full size.
 
-### M51. Round 40: staging the large install over the PC's drive — Decided (2026-11-28)
+### M51. Rounds 40–41: staging the large install over the PC's drive — Decided (2026-11-28)
 When the share came back, the large fixture's names were checked against it (only TurboGrafx-16
 was wrong: the share calls it NEC TurboGrafx-16) and it came to about 108 GB, 84 GB of it
 MSU-1 audio beside the SNES games.
 - **Staged as it is**, not trimmed: the drive has 1.9 TB free, and a real SNES folder with
   MSU-1 tracks and saves tests that Add games copies only games. No script change needed.
-- **A file the PC refuses for a moment is copied again.** Writing to the drive over CIFS failed
-  every few minutes with EAGAIN at fsync (or at close without one); the same file copied fine
-  seconds later. The script now copies the whole file again on EAGAIN, EBUSY or a size mismatch,
-  up to 20 times, 15 seconds apart, and fsyncs local copies so a refusal shows before the file
-  counts as done. Other errors still stop the run.
+- **Files go to the mounted drive by a kernel copy (round 41).** Writing to the drive over CIFS
+  failed with EAGAIN at fsync (or at close without one). Round 40 took it for a passing lock and
+  copied the file again; but for large files Python's read/write copy failed every time, and the
+  PC kept only 524 MB of a 573 MB file. `cp` and `shutil.copyfile` (sendfile or copy_file_range)
+  gave the right bytes, checked by SHA-256 read back over SMB, at 36 MB/s with no errors. So a
+  mounted drive is now written with `shutil.copyfile`; SMB keeps its own writes.
+- **Round 40's retries stay** as a safety net: the whole file is copied again on EAGAIN, EBUSY or a
+  size mismatch, up to 20 times, 15 seconds apart. Other errors still stop the run.
 
 ### M50. Round 39: emulator downloads on Linux and macOS — Decided (2026-11-27)
 Your request. What each emulator publishes was checked on 2026-11-27.
