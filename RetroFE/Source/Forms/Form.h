@@ -46,6 +46,11 @@
 // returns. The form's bindings read them as param:<name>.
 namespace Forms
 {
+    struct HitRect { float x, y, width, height; int target; };
+    int hitTest(const std::vector<HitRect>& rectangles, float x, float y);
+    std::pair<float, float> windowToLayout(float x, float y, float windowWidth, float windowHeight,
+                                           float layoutWidth, float layoutHeight, int rotation);
+
     // A screen's parameters, e.g. { "id": "pacman" }
     using Params = std::map<std::string, std::string>;
 

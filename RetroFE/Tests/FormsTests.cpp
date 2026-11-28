@@ -683,6 +683,21 @@ void runFormsTests()
         checkEqual(Manager::LeaveWarning::wording(warning, Leave::Close), warning, "Close keeps the words");
     });
 
+    run("form mouse hit testing and window coordinates", [&] {
+        std::vector<Forms::HitRect> hits{{10, 20, 30, 40, 7}, {50, 20, 10, 10, 8}};
+        check(Forms::hitTest(hits, 10, 20) == 7, "top left is inside");
+        check(Forms::hitTest(hits, 40, 20) == -1, "right edge is outside");
+        check(Forms::hitTest(hits, 55, 25) == 8, "second rectangle");
+        auto plain = Forms::windowToLayout(100, 50, 800, 600, 800, 600, 0);
+        check(plain.first == 100 && plain.second == 50, "plain coordinates");
+        auto scaled = Forms::windowToLayout(200, 100, 1600, 1200, 800, 600, 0);
+        check(scaled == plain, "scaled coordinates");
+        auto rotated = Forms::windowToLayout(550, 100, 600, 800, 800, 600, 1);
+        check(rotated == plain, "rotated coordinates");
+        auto reversed = Forms::windowToLayout(50, 700, 600, 800, 800, 600, 3);
+        check(reversed == plain, "reverse rotation");
+    });
+
     run("results that report nothing happened are shown as neutral notes", [&] {
         Forms::Model::Result result;
         check(Forms::statusKind(result) == Forms::StatusKind::Error, "not ok: an error");

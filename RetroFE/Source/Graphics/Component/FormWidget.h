@@ -190,6 +190,11 @@ public:
     // Returns false when Back was pressed outside a text field, i.e. the screen should close
     bool navigate(Nav nav);
 
+    bool click(float x, float y);
+    void wheel(int notches);
+    int monitor() const { return baseViewInfo.Monitor; }
+    std::pair<float, float> windowToLayout(float x, float y, int width, int height) const;
+
     // Keyboard typing while a text field is being edited; returns true if used
     bool handleTextEvent(const SDL_Event& e);
 
@@ -327,6 +332,8 @@ private:
     void drawPicture(SDL_Texture* texture, float x, float y, float maxWidth, float maxHeight, bool centered, bool backed,
                      float clipTop = -1e9f, float clipBottom = 1e9f);
 
+    std::vector<Forms::HitRect> hits_;
+    bool mouseDisabledFocus_ = false;
     WidgetPainter painter_;
     Style style_;
     FontManager* detailFont_ = nullptr;

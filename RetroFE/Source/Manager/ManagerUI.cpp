@@ -800,6 +800,28 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
                 return false;
             }
         }
+        // Mouse presses belong to the form, not to mapped RetroFE controls.
+        if (e.type == SDL_MOUSEBUTTONDOWN) {
+            SDL_Window* window = SDL::getWindow(widget_->monitor());
+            if (!keyboardPage_ && window && e.button.windowID == SDL_GetWindowID(window)) {
+                if (e.button.button == SDL_BUTTON_X1) {
+                    if (!widget_->navigate(FormWidget::Nav::Back)) requestBack();
+                } else if (e.button.button == SDL_BUTTON_LEFT) {
+                    int width, height;
+                    SDL_GetWindowSize(window, &width, &height);
+                    auto point = widget_->windowToLayout(static_cast<float>(e.button.x), static_cast<float>(e.button.y), width, height);
+                    if (!widget_->click(point.first, point.second)) requestBack();
+                }
+            }
+            return true;
+        }
+        if (e.type == SDL_MOUSEWHEEL) {
+            SDL_Window* window = SDL::getWindow(widget_->monitor());
+            if (!keyboardPage_ && window && e.wheel.windowID == SDL_GetWindowID(window)) {
+                widget_->wheel(e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y);
+            }
+            return true;
+        }
         // Typing goes to the field being edited; everything else is left for RetroFE's controls
         if (widget_->handleTextEvent(e)) {
             return true;

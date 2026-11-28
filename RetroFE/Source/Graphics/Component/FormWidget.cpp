@@ -748,6 +748,18 @@ void FormWidget::resolveFocus(int previousFocus, int previousBar)
 
     if (initial) wantedFocus_.clear();
 
+    if (mouseDisabledFocus_ && focusedField_) {
+        if (previousBar >= 0) {
+            for (size_t i = 0; i < bar_.size(); ++i) if (bar_[i].field == focusedField_) {
+                focus_ = -1; barFocus_ = static_cast<int>(i); return;
+            }
+        } else {
+            for (size_t i = 0; i < rows_.size(); ++i) if (rows_[i].kind == RowKind::Field && rows_[i].field == focusedField_) {
+                focus_ = static_cast<int>(i); barFocus_ = -1; return;
+            }
+        }
+        mouseDisabledFocus_ = false;
+    }
     // The focused button is in the bar
     focus_ = -1;
     barFocus_ = -1;
@@ -973,6 +985,45 @@ void FormWidget::jumpLetter(int direction)
     focusedItem_ = rows_[target].item;
 }
 
+std::pair<float, float> FormWidget::windowToLayout(float x, float y, int width, int height) const
+{
+    return Forms::windowToLayout(x, y, width, height, page.getLayoutWidthByMonitor(baseViewInfo.Monitor),
+                                 page.getLayoutHeightByMonitor(baseViewInfo.Monitor), SDL::getRotation(baseViewInfo.Monitor));
+}
+
+bool FormWidget::click(float x, float y)
+{
+    if (editing_) return true;
+    int hit = Forms::hitTest(hits_, x, y);
+    if (hit == -1) {
+        if (confirm_.armed()) { confirm_.cancel(); stale_ = true; }
+        return true;
+    }
+    if (hit == -2) return navigate(Nav::Back);
+    mouseDisabledFocus_ = false;
+    if (hit >= 1000000) {
+        int index = hit - 1000000;
+        if (index >= static_cast<int>(bar_.size())) return true;
+        if (barFocus_ != index) confirm_.cancel();
+        focusBar(index);
+        focusGuarded_ = false;
+        if (!bar_[index].enabled || !bar_[index].problem.empty()) { mouseDisabledFocus_ = true; navigated_ = true; wantedFocus_.clear(); stale_ = true; return true; }
+    } else {
+        if (hit >= static_cast<int>(rows_.size())) return true;
+        if (focus_ != hit) confirm_.cancel();
+        focusRow(hit);
+        focusGuarded_ = false;
+        if (!rows_[hit].enabled || !rows_[hit].problem.empty()) { mouseDisabledFocus_ = true; navigated_ = true; wantedFocus_.clear(); stale_ = true; return true; }
+    }
+    return navigate(Nav::Select);
+}
+
+void FormWidget::wheel(int notches)
+{
+    while (notches > 0) { navigate(Nav::Up); --notches; }
+    while (notches < 0) { navigate(Nav::Down); ++notches; }
+}
+
 bool FormWidget::navigate(Nav nav)
 {
     if (!form_ || !model_) {
@@ -989,6 +1040,7 @@ bool FormWidget::navigate(Nav nav)
     if (stale_ || rows_.empty()) {
         buildRows();
     }
+    mouseDisabledFocus_ = false;
     navigated_ = true;
     stale_ = true;   // whatever happens next shows on the next draw
     wantedFocus_.clear();   // the user is moving on: an action's focus request is dropped
@@ -1667,6 +1719,7 @@ void FormWidget::drawBar(float barTop, float left, float width, float padding)
         float x = left + slot.x;
         float boxY = y + slot.line * row + row * 0.08f;
         float boxH = row * 0.84f;
+        hits_.push_back({x, boxY, slot.width, boxH, 1000000 + static_cast<int>(i)});
         bool focused = static_cast<int>(i) == barFocus_;
         if (focused) {
             if (focusImage_) {
@@ -1701,6 +1754,7 @@ void FormWidget::drawBar(float barTop, float left, float width, float padding)
 void FormWidget::draw()
 {
     Component::draw();
+    hits_.clear();
     justFinishedEditing_ = false;
     if (!form_ || !model_ || !painter_.hasFont() || baseViewInfo.Alpha <= 0.0f) {
         return;
@@ -1803,6 +1857,11 @@ void FormWidget::draw()
         bool partlyAbove = r.kind == RowKind::Image && y < top - 0.5f && y + rowsHeight >= top + row * 0.5f;
         if (!inView && !partlyAbove) {
             continue;
+        }
+        if (inView && (r.focusable || (r.kind == RowKind::Field && r.field && isInteractive(r.field->type)))) hits_.push_back({left - padding / 2.0f, y, width + padding, row, static_cast<int>(i)});
+        if (inView && r.kind == RowKind::TextLine && r.field) {
+            int fieldRow = rowOf(r.field, "");
+            if (fieldRow >= 0) hits_.push_back({left - padding / 2.0f, y, width + padding, row, fieldRow});
         }
         bool focused = static_cast<int>(i) == focus_;
         bool confirming = focused && armed && r.field == armed;
@@ -2059,6 +2118,8 @@ void FormWidget::draw()
                 break;
             }
             float alpha = part.font ? 1.0f : style_.noteAlpha;
+            if (part.text == "Back: close" || part.text == "Back: return")
+                hits_.push_back({x, hintY, std::min(room, widths[index]), hintSize, -2});
             painter_.textWith(part.font, part.text, x, hintY, room, hintSize, alpha);
             x += painter_.textWidthWith(part.font, part.text, hintSize) + spacing;
         }

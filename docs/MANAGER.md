@@ -57,6 +57,8 @@ back the default** returns a setting to RetroFE's built-in default. Where a
 screen writes is a **Saved in** row with the file or folder. Changes RetroFE
 has to load show "after it reloads, when you close Manage".
 
+**Mouse:** Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel moves focus up or down, and the side Back button or the Back hint returns. Hovering and right or middle clicks do nothing. Touch taps work like left clicks.
+
 **Settings** starts with **Controls** (see [Controls](#controls)), then
 Display (Fullscreen; **Monitor**, which sets `screenNum0` with a numbered display
 choice; **Screen size**: the screen's size, 1920 x 1080,
