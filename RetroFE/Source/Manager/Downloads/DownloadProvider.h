@@ -136,7 +136,7 @@ namespace Manager
         std::vector<std::string> warnings() const;
         std::string emulatorValue(const std::string& key, const Screen& screen) const;
         std::string coreValue(const std::string& key, const Screen& screen) const;
-        std::string progressText() const;
+        std::string progressText() const; // caller holds mutex_
 
         Services services_;
         Hooks hooks_;

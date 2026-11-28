@@ -128,6 +128,7 @@ namespace Downloads
 
         // While *stop is set, extracting gives up (safe until an install is marked ready)
         void setStopFlag(const std::atomic<bool>* stop) { stop_ = stop; }
+        void setProgress(std::function<void(uint64_t, uint64_t)> progress) { progress_ = std::move(progress); }
 
         // A folder that's never written, even inside emulators/
         void protect(const std::string& folder) { protectedFolders_.push_back(folder); }
@@ -155,6 +156,7 @@ namespace Downloads
         std::string emulators_;
         std::vector<std::string> protectedFolders_;
         const std::atomic<bool>* stop_ = nullptr;
+        std::function<void(uint64_t, uint64_t)> progress_;
         ImageOpener imageOpener_;
     };
 

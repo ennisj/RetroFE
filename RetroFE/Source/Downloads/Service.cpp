@@ -265,8 +265,12 @@ Outcome Service::installPackage(const Package& package, bool updating, const Pro
     report(progress, "Installing " + package.name + "...");
     std::string error;
     installer_.setStopFlag(stop);
+    installer_.setProgress([&](uint64_t done, uint64_t total) {
+        report(progress, "Installing " + package.name + "...", done, total);
+    });
     bool installed = installer_.install(package, result.files, error);
     installer_.setStopFlag(nullptr);
+    installer_.setProgress({});
     if (!installed) {
         LOG_ERROR("Downloads", package.id + ": " + error);
         if (error != "Stopped") downloader.discard(package.id);

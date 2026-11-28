@@ -696,7 +696,17 @@ static Suite downloads("downloads", [] {
         checkEqual(readFile(root + "/emulators/DuckStation/settings.ini"), "mine", "untouched");
         fs::remove_all(root + "/emulators/DuckStation");
         fs::create_directories(root + "/emulators/DuckStation");
+        std::vector<std::pair<uint64_t, uint64_t>> progress;
+        installer.setProgress([&](uint64_t done, uint64_t total) { progress.emplace_back(done, total); });
         check(installer.install(package, { zip }, error), "install into an empty folder: " + error);
+        installer.setProgress({});
+        check(progress.size() >= 2 && progress.back().first == 11 && progress.back().second == 11,
+              "archive progress ends at the sum of entry sizes");
+        uint64_t previous = 0;
+        for (const auto& value : progress) {
+            check(value.first > previous && value.first <= value.second && value.second == 11, "archive progress increases within its total");
+            previous = value.first;
+        }
         check(fs::exists(root + "/emulators/DuckStation/duckstation-qt-x64-ReleaseLTCG.exe"), "program installed");
         check(fs::exists(root + "/emulators/DuckStation/portable.txt") && fs::file_size(root + "/emulators/DuckStation/portable.txt") == 0, "portable marker");
         check(!fs::exists(downloadsFolder + "/staging/emulator-duckstation"), "staging cleaned up");

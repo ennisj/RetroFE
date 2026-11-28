@@ -515,11 +515,18 @@ namespace
     };
 
     bool extractArchive(const std::string& path, Staging& staging, const std::atomic<bool>* stop,
-                        const std::string& topFolder, std::string& error)
+                        const std::string& topFolder, const std::function<void(uint64_t, uint64_t)>& progress, std::string& error)
     {
         const Downloads::PackageFile& source = staging.source;
         Downloads::Archive archive;
         if (!archive.open(path, publishedName(source.url), error)) return false;
+        uint64_t total = 0, done = 0, reported = 0;
+        for (const auto& entry : archive.entries()) if (!entry.directory) total += entry.size;
+        auto advance = [&](size_t count) {
+            done += count;
+            if (progress && done - reported >= 1024 * 1024) { progress(done, total); reported = done; }
+        };
+        auto reportEntry = [&]() { if (progress && done > reported) { progress(done, total); reported = done; } };
         for (size_t i = 0; i < archive.entries().size(); ++i) {
             if (stop && *stop) { error = "Stopped"; return false; }
             const auto& entry = archive.entries()[i];
@@ -544,12 +551,14 @@ namespace
                 std::string target;
                 if (entry.size > 4096 || !archive.extract(i, [&](const void* data, size_t count) {
                     target.append(static_cast<const char*>(data), count);
+                    advance(count);
                     return target.size() <= 4096;
                 }, stop, error)) {
                     if (error.empty()) error = "Damaged link " + name + " in " + publishedName(source.url);
                     return false;
                 }
                 if (!staging.addLink(name, target, error)) return false;
+                reportEntry();
                 continue;
             }
             fs::path out = staging.into / entryPath;   // its folders made by allowed(), never through a link
@@ -564,6 +573,7 @@ namespace
                 hash.update(data, count);
                 crc.update(data, count);
                 size += count;
+                if (file) advance(count);
                 return static_cast<bool>(file);
             }, stop, error)) return false;
             file.close();
@@ -576,6 +586,7 @@ namespace
             const uint32_t mode = keptMode(entry.mode);
             applyMode(out, mode);
             staging.add(name, out, size, hash.hex(), mode);
+            reportEntry();
         }
         return staging.linksStayInside(error);
     }
@@ -1101,7 +1112,7 @@ bool Installer::stage(const Package& package, const std::vector<std::string>& do
             error = publishedName(source.url) + " isn't an archive RetroFE can unpack";
             return false;
         }
-        if (!extractArchive(downloads[i], files, stop_, emulator ? emulator->topFolder : "", error)) {
+        if (!extractArchive(downloads[i], files, stop_, emulator ? emulator->topFolder : "", progress_, error)) {
             return false;
         }
     }

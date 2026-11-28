@@ -557,6 +557,31 @@ static Test::Suite downloadScreens("download screens", [] {
         check(f.model->severity("download:message") == Forms::Severity::Error, "exception is an error");
     });
 
+    run("download screens: archive installation reports a fraction", [] {
+        std::string root = makeRoot("download-install-progress");
+        std::string zip = makeRoot("download-install-progress-server") + "/duck.zip";
+        check(makeZip(zip, { { "duckstation-qt-x64-ReleaseLTCG.exe", std::string(32 * 1024 * 1024, 'x') } }), "zip");
+        auto http = std::make_unique<ServingHttp>();
+        serveDuckStation(*http, readFile(zip));
+        Fixture f(root, std::move(http));
+        f.model->setScreen("download-emulator", { { "id", "emulator-duckstation" } });
+        check(f.model->runAction("download.install").ok, "Install starts");
+        bool sawFraction = false;
+        auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (std::chrono::steady_clock::now() < until) {
+            if (f.model->get("download:progress") == "Installing DuckStation...") {
+                auto fraction = Forms::parseProgress(f.model->get("download:fraction"));
+                if (fraction.kind == Forms::ProgressKind::Fraction && fraction.fraction > 0 && fraction.fraction <= 1) {
+                    sawFraction = true;
+                    break;
+                }
+            }
+            std::this_thread::yield();
+        }
+        check(sawFraction, "unpacking reports a numeric fraction");
+        check(f.waitForJob(), "installation finishes");
+    });
+
     run("download screens: Stop, and leaving the screen, stop a download", [] {
         std::string root = makeRoot("download-stop");
         auto http = std::make_unique<StallingHttp>();
