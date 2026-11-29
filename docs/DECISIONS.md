@@ -730,6 +730,21 @@ Made while building the design review (M22); the option not taken in brackets.
   thin characters drop out of small text on Home ("v deos", "Ted s"). It is
   probably the half-size window; check Home on the PC at full size.
 
+### M54. Round 44: the RetroArch cores screen — Decided (2026-11-28)
+Your notes after using it.
+- **A Search box** matches part of a core's name or its file name (`snes9x`), as you type, and
+  combines with the System filter.
+- **System is a dropdown** (your call, over a text search): Select or a click opens the list of
+  systems over the form; Up/Down, Page Up/Down, Left/Right and letter jump move; Select or a click
+  picks; Back or a click outside closes it unchanged. Left/Right on the closed field still step.
+  It's a general option, `picker="yes"` on any `<choice>`, so other long choices (Genre, a
+  system's Launcher) can use it later. Its panel is opaque (`pickerBackgroundColor`,
+  `pickerBackgroundAlpha`) because Aeon Nox's form background is transparent.
+- **Page Up/Down page inside a results list**; Page Down reaches the button bar only from the
+  list's last row, and Page Up from the first row goes above the list. Elsewhere Page Down still
+  jumps straight to the bar (M23), so Save stays one press away on settings forms.
+  Cost: on a long list, the bar takes several presses (or Down past the last row).
+
 ### M53. Round 43: the mouse in Manage — Decided (2026-11-28)
 Your request ("we badly need mouse support") and your design calls.
 - **Left click** on a row focuses it and acts as Select; on a bar button it presses it, and a

@@ -4,6 +4,16 @@ What changed in this fork of CoinOPS RetroFE, round by round. Upstream's
 changes are in [../CHANGELOG.md](../CHANGELOG.md). Open questions and the
 reasoning behind choices are in [DECISIONS.md](DECISIONS.md).
 
+## Round 44 — the RetroArch cores screen (2026-11-28)
+
+Choices in M54 of [DECISIONS.md](DECISIONS.md).
+
+- A Search box for cores (name or file name), alongside the System filter.
+- System is a dropdown: Select opens the list, Select picks, Back cancels.
+  Any choice can use it with `picker="yes"`.
+- Page Up/Down move a page inside lists, reaching the buttons only from the
+  last row.
+
 ## Round 43 — the mouse in Manage (2026-11-28)
 
 Choices in M53 of [DECISIONS.md](DECISIONS.md).
