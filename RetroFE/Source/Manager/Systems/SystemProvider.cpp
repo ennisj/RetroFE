@@ -1360,7 +1360,7 @@ std::string SystemProvider::get(const std::string& key, const Screen& screen)
     if (key == "importFraction") {
         auto state = import_.status();
         if (!state.running) return "";
-        return state.copying && state.filesToCopy ? std::to_string(static_cast<double>(state.filesHandled) / state.filesToCopy) : "busy";
+        return state.copying && state.bytesToCopy ? std::to_string(static_cast<double>(state.bytesHandled) / state.bytesToCopy) : "busy";
     }
     if (key == "importRunning") return yesNo(import_.status().running);
     if (key == "importCopying") { auto state = import_.status(); return yesNo(state.running && state.copying); }

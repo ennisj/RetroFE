@@ -75,6 +75,11 @@ public:
     void detach();
 
     Result navigate(FormWidget::Nav nav);
+    bool click(float x, float y);
+    bool contains(float x, float y) const;
+    Result clickResult() const { return clickResult_; }
+    int monitor() const { return baseViewInfo.Monitor; }
+    std::pair<float, float> windowToLayout(float x, float y, int width, int height) const;
 
     void allocateGraphicsMemory() override;
     void freeGraphicsMemory() override;
@@ -90,6 +95,9 @@ private:
     Forms::TextEdit* text_ = nullptr;
     std::string title_;
     Forms::KeyboardKeys keys_;
+    std::vector<Forms::HitRect> hits_;
+    Forms::HitRect panel_{0, 0, 0, 0, 0};
+    Result clickResult_ = Result::None;
 
     std::unique_ptr<Image> keyImage_;
     std::unique_ptr<Image> focusKeyImage_;

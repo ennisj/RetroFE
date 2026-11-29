@@ -472,6 +472,11 @@ std::string ellipsize(const std::string& text, float width, const std::function<
     return shortened(low);
 }
 
+std::vector<std::string> confirmationLines(const std::string& question, float width, const std::function<float(const std::string&)>& measure)
+{
+    return wrapText(question + " Select again to confirm.", width, measure);
+}
+
 std::vector<std::string> wrapText(const std::string& text, float width, const std::function<float(const std::string&)>& measure)
 {
     std::vector<std::string> lines;
@@ -668,12 +673,14 @@ PickerBackground pickerBackground(std::uint32_t formColor, float formAlpha,
     return {color.value_or(formAlpha >= 0.9f ? formColor : 0x101820), alpha.value_or(0.96f)};
 }
 
-PickerGeometry pickerGeometry(float top, float available, float rowHeight, int count)
+PickerGeometry pickerGeometry(float top, float available, float rowHeight, int count, float fieldTop)
 {
     if (rowHeight <= 0 || count <= 0) return {top, 0, 0};
     int visible = std::max(1, std::min(count, static_cast<int>(std::max(rowHeight, available) / rowHeight)));
     float height = visible * rowHeight;
-    return {top + std::max(0.0f, (available - height) / 2.0f), height, visible};
+    float below = fieldTop + rowHeight;
+    float desired = below + height <= top + available ? below : fieldTop - height;
+    return {std::clamp(desired, top, top + std::max(0.0f, available - height)), height, visible};
 }
 
 int pickerScroll(int selected, int top, int count, int visible)
@@ -772,15 +779,27 @@ int hitTest(const std::vector<HitRect>& rectangles, float x, float y)
     return -1;
 }
 
-std::pair<float, float> windowToLayout(float x, float y, float ww, float wh, float lw, float lh, int rotation)
+std::pair<float, float> windowToLayout(float x, float y, float ww, float wh, float lw, float lh, int rotation, bool mirror, float offsetX, float offsetY)
 {
     if (ww <= 0 || wh <= 0 || lw <= 0 || lh <= 0) return {-1, -1};
-    switch ((rotation % 4 + 4) % 4) {
-    case 1: return {y * lw / wh, (ww - x) * lh / ww};
-    case 2: return {(ww - x) * lw / ww, (wh - y) * lh / wh};
-    case 3: return {(wh - y) * lw / wh, x * lh / ww};
-    default: return {x * lw / ww, y * lh / wh};
+    float lx, ly;
+    if (mirror) {
+        if ((rotation % 2 + 2) % 2 == 0) {
+            if (y < wh / 2) { x = ww - x; y = wh - y; }
+            lx = x * lw / ww; ly = (y - wh / 2) * 2 * lh / wh;
+        } else {
+            if (x >= ww / 2) { x = ww - x; y = wh - y; }
+            lx = y * lw / wh; ly = (ww / 2 - x) * 2 * lh / ww;
+        }
+    } else {
+        switch ((rotation % 4 + 4) % 4) {
+        case 1: lx = y * lw / wh; ly = (ww - x) * lh / ww; break;
+        case 2: lx = (ww - x) * lw / ww; ly = (wh - y) * lh / wh; break;
+        case 3: lx = (wh - y) * lw / wh; ly = x * lh / ww; break;
+        default: lx = x * lw / ww; ly = y * lh / wh; break;
+        }
     }
+    return {lx - offsetX, ly - offsetY};
 }
 
 std::vector<BarSlot> layoutBar(const std::vector<float>& widths, float width, float gap)

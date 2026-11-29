@@ -78,6 +78,7 @@ namespace Manager
             std::optional<bool> supported;
             // Called with the service once it's made, e.g. to set its clock
             std::function<void(Downloads::Service&)> prepare;
+            Downloads::Progress progress;
         };
 
         explicit DownloadProvider(const Services& services, Hooks hooks = {});

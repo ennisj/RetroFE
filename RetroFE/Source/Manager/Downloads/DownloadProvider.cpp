@@ -294,11 +294,14 @@ void DownloadProvider::finish(const std::string& id, const Downloads::Outcome& o
 void DownloadProvider::work(Downloads::Service& downloads, Job job, const std::string& target)
 {
     Downloads::Progress progress = [this](const std::string& text, uint64_t done, uint64_t total) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!text.empty()) progress_ = text;
-        done_ = done;
-        total_ = total;
-        generation_++;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!text.empty()) progress_ = text;
+            done_ = done;
+            total_ = total;
+            generation_++;
+        }
+        if (hooks_.progress) hooks_.progress(text, done, total);
     };
     switch (job) {
     case Job::None:
@@ -716,7 +719,10 @@ Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const S
             std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             return value;
         };
-        const std::string query = lower(coreQuery_);
+        std::string query = lower(coreQuery_);
+        const auto first = query.find_first_not_of(" \t\r\n\f\v");
+        query = first == std::string::npos ? "" : query.substr(first, query.find_last_not_of(" \t\r\n\f\v") - first + 1);
+        if (!query.empty() || coreSystem_ != "all") result.empty = "No cores match.";
         for (const auto& listed : cores_.cores) {
             if (!query.empty() && lower(listed.name).find(query) == std::string::npos && lower(listed.core).find(query) == std::string::npos) continue;
             if (coreSystem_ != "all" && listed.system != coreSystem_) continue;

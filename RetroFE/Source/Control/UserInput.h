@@ -104,6 +104,7 @@ public:
     void resetStates();
     bool update(SDL_Event& e);
     bool keystate(KeyCode_E) const;
+    bool mouseButtonMapped(Uint8 button) const;
     bool lastKeyPressed(KeyCode_E code) const;
     bool newKeyPressed(KeyCode_E code) const;
     void clearJoysticks();

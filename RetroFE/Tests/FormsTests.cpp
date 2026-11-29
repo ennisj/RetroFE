@@ -688,6 +688,14 @@ void runFormsTests()
         check(Forms::hitTest(hits, 10, 20) == 7, "top left is inside");
         check(Forms::hitTest(hits, 40, 20) == -1, "right edge is outside");
         check(Forms::hitTest(hits, 55, 25) == 8, "second rectangle");
+        auto mirrorBottom = Forms::windowToLayout(100, 350, 800, 600, 800, 600, 0, true);
+        auto mirrorTop = Forms::windowToLayout(700, 250, 800, 600, 800, 600, 2, true);
+        check(mirrorBottom.first == 100 && mirrorBottom.second == 100 && mirrorTop == mirrorBottom, "mirror halves");
+        auto mirrorLeft = Forms::windowToLayout(250, 100, 600, 800, 800, 600, 1, true);
+        auto mirrorRight = Forms::windowToLayout(350, 700, 600, 800, 800, 600, 3, true);
+        check(mirrorLeft.first == 100 && mirrorLeft.second == 100 && mirrorRight == mirrorLeft, "rotated mirror halves");
+        auto offset = Forms::windowToLayout(100, 50, 800, 600, 800, 600, 0, false, 20, 10);
+        check(offset.first == 80 && offset.second == 40, "fullscreen offset");
         auto plain = Forms::windowToLayout(100, 50, 800, 600, 800, 600, 0);
         check(plain.first == 100 && plain.second == 50, "plain coordinates");
         auto scaled = Forms::windowToLayout(200, 100, 1600, 1200, 800, 600, 0);

@@ -151,6 +151,9 @@ void Manager::GameImport::start(Request request, bool copy)
             std::lock_guard<std::mutex> lock(mutex_);
             status_.message = message;
             status_.generation++;
+        }, [this](uintmax_t handled, uintmax_t total) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            status_.bytesHandled = handled; status_.bytesToCopy = total; status_.generation++;
         }, [this](size_t handled, size_t total) {
             std::lock_guard<std::mutex> lock(mutex_);
             status_.filesHandled = handled; status_.filesToCopy = total; status_.generation++;
@@ -162,7 +165,8 @@ void Manager::GameImport::start(Request request, bool copy)
 }
 
 Manager::GameImport::Status Manager::GameImport::run(const Request& r, bool copy, std::atomic<bool>& stop,
-                                                     Space space, Progress progress, std::function<void(size_t, size_t)> counts)
+                                                     Space space, Progress progress, std::function<void(uintmax_t, uintmax_t)> counts,
+                                                     std::function<void(size_t, size_t)> fileCounts)
 {
     Status result;
     result.copying = copy;
@@ -421,24 +425,33 @@ Manager::GameImport::Status Manager::GameImport::run(const Request& r, bool copy
         }
         size_t at = 0;
         result.filesToCopy = files.size();
-        if (counts) counts(0, files.size());
+        if (fileCounts) fileCounts(0, files.size());
+        for (const auto& file : files) {
+            auto size = fs::file_size(file.source);
+            if (UINTMAX_MAX - result.bytesToCopy < size) throw std::runtime_error("The files are too large to copy.");
+            result.bytesToCopy += size;
+        }
+        if (counts) counts(0, result.bytesToCopy);
         std::set<fs::path> copiedMetadata;
         for (const auto& file : files) {
             if (stop) break;
             try {
             std::string message = "Copying " + std::to_string(++at) + " of " + std::to_string(files.size()) + ": " + file.source.filename().string();
             result.filesHandled = at;
-            if (counts) counts(at, files.size());
+            if (fileCounts) fileCounts(at, files.size());
             if (progress) progress(message);
+            auto skipped = [&] { result.bytesHandled += fs::file_size(file.source); if (counts) counts(result.bytesHandled, result.bytesToCopy); };
             if (file.meta && fs::exists(file.target)) {
                 std::string name = (fs::path("meta") / file.root.filename() / file.target.filename()).generic_string();
                 if (fs::is_regular_file(file.target) && fs::file_size(file.target) == fs::file_size(file.source)) metadataNotes.push_back(name + " was already there.");
                 else metadataNotes.push_back("kept your " + name + ", which differs, and skipped the one beside the games.");
+                skipped();
                 continue;
             }
             if (fs::exists(file.target)) {
                 if (fs::is_regular_file(file.target) && fs::file_size(file.target) == fs::file_size(file.source)) { if (file.art) result.artworkAlready++; else result.already++; }
                 else { if (file.art) result.artworkConflicts++; else result.conflicts++; if (notes.size() < 6) notes.push_back("Kept " + file.target.string() + "; skipped " + file.source.string()); }
+                skipped();
                 continue;
             }
             fs::path relative = fs::weakly_canonical(file.target).lexically_relative(fs::weakly_canonical((file.art || file.meta) ? file.root : r.into));
@@ -456,6 +469,8 @@ Manager::GameImport::Status Manager::GameImport::run(const Request& r, bool copy
                 in.read(buffer.data(), buffer.size());
                 out.write(buffer.data(), in.gcount());
                 if (!out || in.bad()) throw std::runtime_error("Could not copy " + file.source.string());
+                result.bytesHandled += static_cast<uintmax_t>(in.gcount());
+                if (counts) counts(result.bytesHandled, result.bytesToCopy);
                 if (progress) progress(message);
             }
             out.close();

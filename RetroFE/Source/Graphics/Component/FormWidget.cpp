@@ -326,8 +326,8 @@ void FormWidget::addResults(const Field& field)
     }
     Forms::Rows results = model_->rows(field.bind, static_cast<size_t>(field.limit));
     if (results.items.empty()) {
-        if (!field.empty.empty()) {
-            addWrapped(RowKind::Note, field.empty, false);
+        if (!results.empty.empty() || !field.empty.empty()) {
+            addWrapped(RowKind::Note, results.empty.empty() ? field.empty : results.empty, false);
         }
         return;
     }
@@ -880,7 +880,8 @@ void FormWidget::keepFocusVisible(float visibleHeight)
         shape.attached = (r.kind == RowKind::Note && r.indent) || r.kind == RowKind::TextLine;
         shapes.push_back(shape);
     }
-    scroll_ = Forms::scrollToShow(shapes, manualScroll_ ? -1 : focus_, scroll_, rowHeight(), visibleHeight);
+    const float pinned = !rows_.empty() && rows_[0].kind == RowKind::Title ? rowHeight() : 0.0f;
+    scroll_ = std::max(0.0f, Forms::scrollToShow(shapes, manualScroll_ ? -1 : focus_, scroll_ + pinned, rowHeight(), visibleHeight - pinned) - pinned);
 }
 
 // --- Input ---------------------------------------------------------------------
@@ -1002,12 +1003,25 @@ void FormWidget::jumpLetter(int direction)
 std::pair<float, float> FormWidget::windowToLayout(float x, float y, int width, int height) const
 {
     return Forms::windowToLayout(x, y, width, height, page.getLayoutWidthByMonitor(baseViewInfo.Monitor),
-                                 page.getLayoutHeightByMonitor(baseViewInfo.Monitor), SDL::getRotation(baseViewInfo.Monitor));
+                                 page.getLayoutHeightByMonitor(baseViewInfo.Monitor), SDL::getRotation(baseViewInfo.Monitor),
+                                 SDL::isMirrored(baseViewInfo.Monitor),
+                                 SDL::isFullscreen(baseViewInfo.Monitor) ? (SDL::getDisplayWidth(baseViewInfo.Monitor) - width) / 2 : 0,
+                                 SDL::isFullscreen(baseViewInfo.Monitor) ? (SDL::getDisplayHeight(baseViewInfo.Monitor) - height) / 2 : 0);
+}
+
+bool FormWidget::clickIsBack(float x, float y) const
+{
+    return !editing_ && !pickerField_ && Forms::hitTest(hits_, x, y) == -2;
 }
 
 bool FormWidget::click(float x, float y)
 {
-    if (editing_) return true;
+    if (editing_) {
+        int hit = Forms::hitTest(hits_, x, y);
+        if (hit == focus_) return true;
+        finishEditing(true);
+        justFinishedEditing_ = false;
+    }
     if (pickerField_) {
         int hit = Forms::hitTest(hits_, x, y);
         if (hit >= 2000000 && hit - 2000000 < static_cast<int>(pickerOptions_.size())) {
@@ -1044,8 +1058,25 @@ bool FormWidget::click(float x, float y)
 
 void FormWidget::wheel(int notches)
 {
-    while (notches > 0) { navigate(Nav::Up); --notches; }
-    while (notches < 0) { navigate(Nav::Down); ++notches; }
+    if (!notches || editing_) return;
+    if (pickerField_) {
+        pickerSelection_ = std::clamp(pickerSelection_ - notches * 3, 0, std::max(0, static_cast<int>(pickerOptions_.size()) - 1));
+        stale_ = true;
+        return;
+    }
+    if (stale_ || rows_.empty()) buildRows();
+    scroll_ = Forms::scrollRows(scroll_, -notches * 3, static_cast<int>(rows_.size()), rowHeight(), (pageRows_ + 1) * rowHeight());
+    manualScroll_ = true;
+    const float pinned = !rows_.empty() && rows_[0].kind == RowKind::Title ? rowHeight() : 0.0f;
+    if (focus_ >= 0 && (focus_ * rowHeight() < scroll_ + pinned || (focus_ + 1) * rowHeight() > scroll_ + (pageRows_ + 1) * rowHeight())) {
+        int best = -1;
+        for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
+            if (rows_[i].focusable && i * rowHeight() >= scroll_ + pinned && (i + 1) * rowHeight() <= scroll_ + (pageRows_ + 1) * rowHeight() &&
+                (best < 0 || std::abs(i - focus_) < std::abs(best - focus_))) best = i;
+        }
+        if (best >= 0) { focusRow(best); manualScroll_ = true; }
+    }
+    stale_ = true;
 }
 
 bool FormWidget::navigate(Nav nav)
@@ -1089,7 +1120,6 @@ bool FormWidget::navigate(Nav nav)
     if (stale_ || rows_.empty()) {
         buildRows();
     }
-    mouseDisabledFocus_ = false;
     navigated_ = true;
     stale_ = true;   // whatever happens next shows on the next draw
     wantedFocus_.clear();   // the user is moving on: an action's focus request is dropped
@@ -1112,6 +1142,11 @@ bool FormWidget::navigate(Nav nav)
     if (nav != Nav::Select) {
         focusGuarded_ = false;
     }
+
+    if ((nav == Nav::Select || nav == Nav::Left || nav == Nav::Right) &&
+        ((row && !Forms::canActivate(row->enabled, row->problem)) ||
+         (inBar && !Forms::canActivate(bar_[barFocus_].enabled, bar_[barFocus_].problem)))) return true;
+    mouseDisabledFocus_ = false;
 
     switch (nav) {
     case Nav::Up:
@@ -1726,10 +1761,10 @@ namespace
     constexpr float buttonGap = 0.5f;
 }
 
-const std::vector<std::string>& FormWidget::barQuestion(const Field& field, float width)
+std::vector<std::string> FormWidget::barQuestion(const Field& field, float width)
 {
     std::string question = model_ ? Forms::confirmText(field, *model_) : field.confirm;
-    return wrap(question + " Select again to confirm.", width / noteScale);
+    return Forms::confirmationLines(question, width / noteScale, [&](const std::string& text) { return painter_.textWidth(text, fontSize()); });
 }
 
 float FormWidget::barHeight()
@@ -1902,7 +1937,7 @@ void FormWidget::draw()
         float to = -1e9f;
         for (size_t i = static_cast<size_t>(focus_); i < rows_.size() && (i == static_cast<size_t>(focus_) || rows_[i].kind == RowKind::TextLine); i++) {
             float y = top + i * row - scroll_;
-            if (y >= top - 0.5f && y + row <= top + visible + 0.5f) {   // the rows drawn, as below
+            if (y >= top + (!rows_.empty() && rows_[0].kind == RowKind::Title ? row : 0) - 0.5f && y + row <= top + visible + 0.5f) {   // the rows drawn, as below
                 from = std::min(from, y);
                 to = std::max(to, y + row);
             }
@@ -1913,13 +1948,14 @@ void FormWidget::draw()
     }
 
     for (size_t i = 0; i < rows_.size(); i++) {
-        float y = top + i * row - scroll_;
         const Row& r = rows_[i];
+        float y = r.kind == RowKind::Title ? top : top + i * row - scroll_;
         // A row shows when all of it is in view, and a picture also when its
         // first row has scrolled out the top but some of the rest hasn't
         float rowsHeight = r.kind == RowKind::Image ? r.span * row : row;
-        bool inView = y >= top - 0.5f && y + row <= top + visible + 0.5f;
-        bool partlyAbove = r.kind == RowKind::Image && y < top - 0.5f && y + rowsHeight >= top + row * 0.5f;
+        float contentTop = top + (!rows_.empty() && rows_[0].kind == RowKind::Title && r.kind != RowKind::Title ? row : 0);
+        bool inView = y >= contentTop - 0.5f && y + row <= top + visible + 0.5f;
+        bool partlyAbove = r.kind == RowKind::Image && y < contentTop - 0.5f && y + rowsHeight >= contentTop + row * 0.5f;
         if (!inView && !partlyAbove) {
             continue;
         }
@@ -2082,7 +2118,7 @@ void FormWidget::draw()
             SDL_Texture* picture = pictures_.get(r.image, static_cast<int>(boxWidth * scale),
                                                  static_cast<int>(r.span * row * scale), true);
             drawPicture(picture, labelled ? valueX : left, y + row * 0.1f, boxWidth, rowsHeight - row * 0.2f, false, true,
-                        top, top + visible);
+                        contentTop, top + visible);
             break;
         }
         case RowKind::Spacer:
@@ -2165,7 +2201,7 @@ void FormWidget::draw()
         statusY += row;
     }
     if (pickerField_) {
-        auto geometry = Forms::pickerGeometry(top, visible, row, static_cast<int>(pickerOptions_.size()));
+        auto geometry = Forms::pickerGeometry(top + (!rows_.empty() && rows_[0].kind == RowKind::Title ? row : 0), visible - (!rows_.empty() && rows_[0].kind == RowKind::Title ? row : 0), row, static_cast<int>(pickerOptions_.size()), top + rowOf(pickerField_, "") * row - scroll_);
         pickerVisible_ = geometry.visible;
         pickerTop_ = Forms::pickerScroll(pickerSelection_, pickerTop_, static_cast<int>(pickerOptions_.size()), pickerVisible_);
         float panelHeight = geometry.height;

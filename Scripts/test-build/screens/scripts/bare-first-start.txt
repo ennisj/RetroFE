@@ -15,15 +15,17 @@ key Return
 wait 1
 shot hub-second-item
 # A mouse click on the "< Back" button at the left of the title row returns to the hub
-# (Aeon Nox: the title row's middle is about 15% down; the button starts at the form's left)
-click 0.06 0.147
+# 1920x1080 layout: padding is 38*0.6=22.8; title centre is
+# y=(84+22.8+56/2)/1080=0.125; Back starts at x=82.8, centre near 128/1920=0.067.
+click 0.067 0.125
 wait 1
 shot after-back-click
-expect-differs hub-second-item 0.03 0.08 0.64 0.95
+expect-same first-start 0.03 0.10 0.64 0.15
 # Back on the hub closes Manage, leaving the built-in empty page
 key Escape
 wait 2
 shot browse-empty
+expect-differs first-start 0.03 0.08 0.64 0.95
 # F10 (controls.manager) opens Settings
 key F10
 wait 1

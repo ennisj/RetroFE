@@ -17,6 +17,7 @@ Scripts use one command per line; blank lines and lines starting with `#` are ig
 - `shot NAME`, `expect-file PATH [TEXT]`, `expect-log TEXT`, `quit` (nothing may follow `quit`)
 - `click X Y` posts a left click at client-area fractions from 0 to 1. Posted clicks reach layout-drawn forms; they do not reach ImGui.
 - `expect-differs SHOTNAME LEFT TOP RIGHT BOTTOM` captures again and compares the specified region with an earlier named shot. Coordinates are fractions from 0 to 1. More than 0.1% of region pixels must change by over 8 in at least one RGB channel, allowing minor capture noise; choose a region that excludes unrelated animation such as the clock.
+- `expect-same SHOTNAME LEFT TOP RIGHT BOTTOM` requires the region to match an earlier shot under the same pixel tolerance.
 
 File paths are relative to the install; quote paths containing spaces. Key names include arrows, Return, Escape, Space, Tab, Backspace, Delete, Home, End, PageUp, PageDown, F1–F12, letters and digits. `type` posts character messages. The whole script is validated before launch. A failure exits 1 and is recorded in results.json. On CI a failing script fails the build, unless its first line starts with `# soft-fail` (ordinary step failures are warnings for a script still being tuned; crashes and install or startup failures still fail the build).
 

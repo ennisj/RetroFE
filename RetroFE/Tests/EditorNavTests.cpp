@@ -183,6 +183,37 @@ static Test::Suite editorNav("editor controller", [] {
         check(dx == 0 && dy == 0, "select isn't a direction");
     });
 
+    Test::run("on-screen keyboard pointer layout", [] {
+        using Keys = Forms::KeyboardKeys;
+        Keys keys;
+        Forms::TextEdit text;
+        text.set("");
+        keys.reset(false, true);
+        auto hits = keys.layout(0, 0, 1000, 600, 10);
+        auto select = [&](size_t index) {
+            const auto& rect = hits[index];
+            int target = Forms::hitTest(hits, rect.x + rect.width / 2, rect.y + rect.height / 2);
+            check(keys.focusTarget(target), "focus clicked key");
+            return keys.navigate(Keys::Nav::Select, text);
+        };
+        select(10); // q
+        check(text.text == "q" && keys.row() == 1 && keys.column() == 0, "click types and focuses");
+        size_t bottom = hits.size() - 5;
+        select(bottom); // Shift
+        select(10);
+        check(text.text == "qQ", "shift changes clicked letters");
+        select(bottom + 1);
+        select(bottom + 2);
+        check(text.text == "qQ \n", "space and new line");
+        select(bottom + 3);
+        check(text.text == "qQ ", "delete");
+        check(select(bottom + 4) == Keys::Result::Done, "done");
+        keys.reset(true, false);
+        hits = keys.layout(0, 0, 300, 500, 5);
+        select(0);
+        check(text.text == "qQ 1", "numeric key");
+    });
+
     Test::run("on-screen keyboard keys", [] {
         using Keys = Forms::KeyboardKeys;
         Keys::forgetLastKeys();
@@ -199,6 +230,15 @@ static Test::Suite editorNav("editor controller", [] {
         keys.navigate(Keys::Nav::Up, text);
         check(keys.row() == 5 && keys.rows()[5][keys.column()].action == Keys::Action::Done, "up from the top wraps to Done");
         check(keys.navigate(Keys::Nav::Select, text) == Keys::Result::Done, "Done finishes");
+        // Hit rectangles match the drawn grid, including gaps and wide keys.
+        auto hits = keys.layout(10, 20, 1000, 600, 10);
+        check(Forms::hitTest(hits, 11, 21) == 0, "first key hit");
+        check(Forms::hitTest(hits, 105, 21) == -1, "spacing is not a key");
+        int last = static_cast<int>(hits.size()) - 1;
+        const auto& done = hits.back();
+        check(Forms::hitTest(hits, done.x + done.width / 2, done.y + done.height / 2) == last, "wide Done hit");
+        check(keys.focusTarget(last) && keys.navigate(Keys::Nav::Select, text) == Keys::Result::Done, "clicked Done focuses and selects");
+        check(!keys.focusTarget(-1) && !keys.focusTarget(last + 1), "invalid hits do not move focus");
         // Shift: capitals and symbols, from the bottom row's Shift
         keys.navigate(Keys::Nav::Left, text);
         keys.navigate(Keys::Nav::Left, text);

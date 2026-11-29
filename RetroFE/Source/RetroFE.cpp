@@ -78,7 +78,7 @@ RetroFE::RetroFE(Configuration& c)
 	: initialized(false), initializeError(false), initializeThread(NULL), config_(c), db_(NULL), metadb_(NULL),
 	input_(config_), currentPage_(NULL), keyInputDisable_(0), currentTime_(0), lastLaunchReturnTime_(0),
 	keyLastTime_(0), keyDelayTime_(.3f), reboot_(false), kioskLock_(false), paused_(false), buildInfo_(false),
-	collectionInfo_(false), gameInfo_(false), manager_(c), player_(c, &fontcache_)
+	collectionInfo_(false), gameInfo_(false), manager_(c, input_), player_(c, &fontcache_)
 {
 	menuMode_ = false;
 	attractMode_ = false;

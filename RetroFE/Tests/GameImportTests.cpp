@@ -53,7 +53,7 @@ static Test::Suite imports("game imports", [] {
         check(count.metadataFound && count.artworkFound, "trailing separator finds siblings");
         std::vector<size_t> counts;
         auto first = GameImport::run(r, true, stop, {}, {}, [&](size_t handled, size_t total) { if (total) counts.push_back(handled); });
-        check(!counts.empty() && counts.front() == 0 && counts.back() == first.filesToCopy && first.filesHandled == first.filesToCopy, "copy counts advance to total");
+        check(!counts.empty() && counts.front() == 0 && counts.back() == first.bytesToCopy && first.filesHandled == first.filesToCopy, "copy counts advance to total");
         check(first.copied == 1 && first.artworkCopied == 1 && fs::exists(r.installRoot / "manage/metadata/.reimport"), "copy requests import");
         auto again = GameImport::run(r, true, stop);
         check(again.message.find("T.xml was already there") != std::string::npos && again.message.find("T.extra.xml was already there") != std::string::npos && again.message.find("kept your") == std::string::npos, "both siblings already present");
@@ -65,6 +65,23 @@ static Test::Suite imports("game imports", [] {
         check(!count.metadataFound && count.message.find("cannot match") != std::string::npos, "invalid type hidden and explained");
         again = GameImport::run(r, true, stop);
         check(again.already == 1, "metadata never enters game counts");
+    });
+    run("byte progress follows copies and skips", [] {
+        std::string root = makeRoot("import-byte-progress");
+        writeFile(root + "/source/a.nes", std::string(1024 * 1024, 'a'));
+        GameImport::Request r; r.from = root + "/source"; r.into = root + "/dest"; r.extensions = { "nes" };
+        std::atomic<bool> stop{ false };
+        std::vector<uintmax_t> values;
+        auto record = [&](uintmax_t done, uintmax_t) { values.push_back(done); };
+        auto single = GameImport::run(r, true, stop, {}, {}, record);
+        check(values.size() > 2 && values[1] > 0 && values[1] < single.bytesToCopy && values.back() == single.bytesToCopy, "single file advances before completion");
+        writeFile(root + "/source/b.nes", std::string(3 * 1024 * 1024, 'b'));
+        values.clear();
+        auto pair = GameImport::run(r, true, stop, {}, {}, record);
+        check(pair.bytesToCopy == 4 * 1024 * 1024 && std::find(values.begin(), values.end(), pair.bytesToCopy / 4) != values.end(), "skipped first file contributes one quarter");
+        fs::remove_all(r.into); values.clear();
+        pair = GameImport::run(r, true, stop, {}, {}, record);
+        check(std::find(values.begin(), values.end(), pair.bytesToCopy / 4) != values.end(), "first copied file contributes one quarter");
     });
     run("an artwork name Windows can't narrow doesn't stop the games", [] {
         // U+014C isn't in the usual ANSI code pages: on Windows path::string() throws for it

@@ -4,6 +4,29 @@ What changed in this fork of CoinOPS RetroFE, round by round. Upstream's
 changes are in [../CHANGELOG.md](../CHANGELOG.md). Open questions and the
 reasoning behind choices are in [DECISIONS.md](DECISIONS.md).
 
+## Round 45 — fixes from the review of rounds 42–44 (2026-11-29)
+
+Choices in M55 of [DECISIONS.md](DECISIONS.md).
+
+- The pointer appears in Manage once the mouse is used, also on installs that
+  hide it (`hideMouse=true`); a click while it is hidden only shows it.
+- Mouse buttons mapped to RetroFE controls (a trackball's Select, say) act as
+  those controls again on layout-drawn screens. Double clicks are ignored.
+- A disabled setting or button no longer acts on a click and then Select.
+- Clicking elsewhere while typing finishes the typing and acts on the click.
+  The on-screen keyboard's keys can be clicked or tapped.
+- "< Back" stays at the top while long lists scroll. The wheel scrolls the
+  list three rows a notch, in the direction the OS sets.
+- The mouse's side button goes back on ImGui screens too, and their Back
+  button is no longer in keyboard/pad navigation.
+- Clicks land correctly in mirror (cocktail) mode.
+- The System dropdown opens beside its field; Search ignores stray spaces and
+  says "No cores match." when nothing does.
+- The Add games bar follows bytes copied, so one large ISO no longer shows
+  full from the start.
+- Firmer tests: CI checks the Back click reached the hub; the unpack-progress
+  test no longer depends on timing.
+
 ## Round 44 — the RetroArch cores screen (2026-11-28)
 
 Choices in M54 of [DECISIONS.md](DECISIONS.md).

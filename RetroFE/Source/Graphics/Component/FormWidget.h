@@ -197,6 +197,7 @@ public:
     bool navigate(Nav nav);
 
     bool click(float x, float y);
+    bool clickIsBack(float x, float y) const;
     void wheel(int notches);
     int monitor() const { return baseViewInfo.Monitor; }
     std::pair<float, float> windowToLayout(float x, float y, int width, int height) const;
@@ -239,6 +240,8 @@ public:
     void freeGraphicsMemory() override;
     void draw() override;
 
+public:
+    bool confirmationArmed() const { return confirm_.armed() != nullptr; }
 private:
     bool letterControls_ = false;
 
@@ -326,7 +329,7 @@ private:
     std::vector<HintPart> hintParts() const;
     void updateHelp();
     void fillHelp();
-    const std::vector<std::string>& barQuestion(const Forms::Field& field, float width);
+    std::vector<std::string> barQuestion(const Forms::Field& field, float width);
     float barHeight();
     void drawBar(float barTop, float left, float width, float padding);
     FontManager* severityFont(Forms::Severity severity, FontManager* plain) const;

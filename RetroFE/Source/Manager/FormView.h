@@ -54,6 +54,8 @@ public:
     // asking to open a form (Result::open), if any
     std::optional<Forms::Model::Result> takeResult();
 
+public:
+    bool confirmationArmed() const { return confirm_.armed() != nullptr; }
 private:
     struct Browse
     {
