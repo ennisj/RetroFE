@@ -716,7 +716,10 @@ Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const S
             std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             return value;
         };
-        const std::string query = lower(coreQuery_);
+        std::string query = lower(coreQuery_);
+        const auto first = query.find_first_not_of(" \t\r\n\f\v");
+        query = first == std::string::npos ? "" : query.substr(first, query.find_last_not_of(" \t\r\n\f\v") - first + 1);
+        if (!query.empty() || coreSystem_ != "all") result.empty = "No cores match.";
         for (const auto& listed : cores_.cores) {
             if (!query.empty() && lower(listed.name).find(query) == std::string::npos && lower(listed.core).find(query) == std::string::npos) continue;
             if (coreSystem_ != "all" && listed.system != coreSystem_) continue;

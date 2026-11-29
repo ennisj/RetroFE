@@ -67,10 +67,14 @@ static Test::Suite renderingSuite("rendering", [] {
     });
 
     run("picker scrolling and results paging", [] {
-        auto geometry = Forms::pickerGeometry(10, 100, 20, 3);
-        check(geometry.top == 30 && geometry.height == 60 && geometry.visible == 3, "picker centered and sized to options");
-        check(Forms::pickerGeometry(10, 100, 20, 20).visible == 5, "picker limited to available rows");
-        check(Forms::pickerGeometry(10, 100, 20, 0).visible == 0, "empty picker geometry");
+        auto geometry = Forms::pickerGeometry(10, 100, 20, 3, 10);
+        check(geometry.top == 30 && geometry.height == 60 && geometry.visible == 3, "picker below field");
+        check(Forms::pickerGeometry(10, 100, 20, 20, 50).visible == 5, "picker limited to available rows");
+        check(Forms::pickerGeometry(10, 100, 20, 0, 50).visible == 0, "empty picker geometry");
+        check(Forms::pickerGeometry(10, 100, 20, 3, 90).top == 30, "picker above field");
+        check(!Forms::canActivate(false, "") && !Forms::canActivate(true, "blocked") && Forms::canActivate(true, ""), "disabled and problem fields cannot activate");
+        check(Forms::scrollRows(100, -3, 24, 20, 100) == 40, "wheel up three rows");
+        check(Forms::scrollRows(0, 3, 24, 20, 100) == 60, "wheel down three rows");
         check(Forms::pickerScroll(9, 0, 12, 4) == 6, "selection scrolls down into view");
         check(Forms::pickerScroll(1, 6, 12, 4) == 1, "selection scrolls up into view");
         check(Forms::pickerScroll(0, 5, 0, 4) == 0, "empty picker");

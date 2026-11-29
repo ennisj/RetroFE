@@ -845,6 +845,7 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
                     pointerClickInProgress_ = true;
                     if (!widget_->click(point.first, point.second)) requestBack();
                     if (widget_) handleWidgetResults();
+                    syncKeyboard();
                     pointerClickInProgress_ = false;
                     if (widget_ && !armed && widget_->confirmationArmed()) pointerClicks_.guard(SDL_GetTicks());
                 }

@@ -55,7 +55,8 @@ namespace Forms
     struct HitRect { float x, y, width, height; int target; };
     int hitTest(const std::vector<HitRect>& rectangles, float x, float y);
     std::pair<float, float> windowToLayout(float x, float y, float windowWidth, float windowHeight,
-                                           float layoutWidth, float layoutHeight, int rotation);
+                                           float layoutWidth, float layoutHeight, int rotation, bool mirror = false,
+                                           float offsetX = 0, float offsetY = 0);
 
     // A screen's parameters, e.g. { "id": "pacman" }
     using Params = std::map<std::string, std::string>;
@@ -165,6 +166,7 @@ namespace Forms
     {
         std::vector<Row> items;   // at most the limit asked for
         size_t total = 0;         // how many there are in all
+        std::string empty;        // optional model-provided empty message
     };
 
     // A newly opened browser follows the first result until the user navigates.
@@ -392,6 +394,7 @@ namespace Forms
     // most what it needs and at least maxDetailShare of the row, and the label
     // the rest (to be ellipsized).
     // Scroll by whole rows, clamped to the last page.
+    inline bool canActivate(bool enabled, const std::string& problem) { return enabled && problem.empty(); }
     float scrollRows(float scroll, int direction, int rows, float rowHeight, float visibleHeight);
 
     struct RowSplit
@@ -469,7 +472,7 @@ namespace Forms
     // take focus. back (pageUp) from the bar: to returnRow, else the last
     // row; from the rows, a page up.
     struct PickerGeometry { float top; float height; int visible; };
-    PickerGeometry pickerGeometry(float top, float available, float rowHeight, int count);
+    PickerGeometry pickerGeometry(float top, float available, float rowHeight, int count, float fieldTop);
     int pickerScroll(int selected, int top, int count, int visible);
     int resultsPageTarget(int current, int first, int last, int pageRows, bool back);
 

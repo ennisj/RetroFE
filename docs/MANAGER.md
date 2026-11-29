@@ -57,7 +57,7 @@ back the default** returns a setting to RetroFE's built-in default. Where a
 screen writes is a **Saved in** row with the file or folder. Changes RetroFE
 has to load show "after it reloads, when you close Manage".
 
-**Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel moves focus up or down, and the form’s Back button, the side Back button, or the Back hint returns. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks.
+**Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel scrolls three rows per notch (or scrolls the open dropdown); focus follows only when it would leave view. The form’s pinned Back button, the side Back button, or the Back hint returns. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks.
 
 **Settings** starts with **Controls** (see [Controls](#controls)), then
 Display (Fullscreen; **Monitor**, which sets `screenNum0` with a numbered display
@@ -124,7 +124,7 @@ pinned at the bottom**, always in view while the rows above scroll. **Page
 Down** (the `pageDown` control: the keyboard's Page Down, or the right shoulder
 button on a pad with RetroFE's built-in controls) jumps to the bar's first
 button that can run now without asking to confirm, when there is one;
-**Page Up** goes back to where you were. Inside a results list, Page Up/Down move a page; at the first row Page Up moves above the list, and at the last row Page Down jumps to the bar. A choice with a dropdown opens with Select; Up/Down move, Page Up/Down or Left/Right page, letter controls jump letters, Select chooses and Back cancels. Down past the last row, or Up past the
+**Page Up** goes back to where you were. Inside a results list, Page Up/Down move a page; at the first row Page Up moves above the list, and at the last row Page Down jumps to the bar. A choice with a dropdown opens beside its field, below when there is room and otherwise above. Select opens it; Up/Down move, Page Up/Down or Left/Right page, letter controls jump letters, Select chooses and Back cancels. Down past the last row, or Up past the
 first, also goes into the bar, and Left/Right move along it. The hints say where
 the jump goes ("Page down: Save"), in green once something you changed can be saved; without
 a bar, Page Up and Page Down move a page. A button that can't run now is

@@ -84,6 +84,8 @@ public:
     {
         return rotation_[index];
     }
+    static int getDisplayWidth(int index) { return displayWidth_[index]; }
+    static int getDisplayHeight(int index) { return displayHeight_[index]; }
     static bool isMirrored(int index)
     {
         return mirror_[index];

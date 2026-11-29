@@ -1198,6 +1198,13 @@ static Suite downloadsPlatforms("downloads on Linux and macOS", [] {
         check(s.waitForJob(), "cores read");
         Forms::Rows cores = s.model->rows("download:cores", 100);
         check(cores.items.size() == 1 && cores.items[0].id == "genesis_plus_gx", "Linux's cores listed");
+        s.model->set("download:coreQuery", "  genesis  ");
+        check(s.model->rows("download:cores", 100).items.size() == 1, "trim query");
+        s.model->set("download:coreQuery", "missing");
+        checkEqual(s.model->rows("download:cores", 100).empty, "No cores match.", "query empty message");
+        s.model->set("download:coreQuery", "");
+        s.model->set("download:coreSystem", "missing");
+        checkEqual(s.model->rows("download:cores", 100).empty, "No cores match.", "system empty message");
         checkEqual(s.model->get("download:unsupported"), "", "no note");
     });
 
