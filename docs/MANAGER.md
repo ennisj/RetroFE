@@ -124,7 +124,7 @@ pinned at the bottom**, always in view while the rows above scroll. **Page
 Down** (the `pageDown` control: the keyboard's Page Down, or the right shoulder
 button on a pad with RetroFE's built-in controls) jumps to the bar's first
 button that can run now without asking to confirm, when there is one;
-**Page Up** goes back to where you were. Down past the last row, or Up past the
+**Page Up** goes back to where you were. Inside a results list, Page Up/Down move a page; at the first row Page Up moves above the list, and at the last row Page Down jumps to the bar. A choice with a dropdown opens with Select; Up/Down move, Page Up/Down or Left/Right page, letter controls jump letters, Select chooses and Back cancels. Down past the last row, or Up past the
 first, also goes into the bar, and Left/Right move along it. The hints say where
 the jump goes ("Page down: Save"), in green once something you changed can be saved; without
 a bar, Page Up and Page Down move a page. A button that can't run now is
@@ -948,7 +948,7 @@ one with `layouts/<layout>/forms/<screen>.xml`:
 | `text`, `folder`, `file` | Text, a folder path, or a file path. Select on a `folder` or `file` opens the [file browser](#choosing-a-folder-or-a-file): `filter` names the kind of file ("Programs") and `pattern` (`*.exe;*.bat`) which files it lists; `start` is a value giving the folder it opens in when the field is empty (a folder, or a slot's place like `.../logo/Sonic.*`, e.g. `start="game:slot:place"`); `matching` on a `folder` is a value listing extensions (`zip,7z`) whose files each folder counts, e.g. `matching="system:addExtensions"`. `live="yes"` on `text` passes every change on while typing, e.g. for a search box. `multiline="yes"` makes `text` several lines, `rows` high (default 4), wrapped at spaces, with "..." when there's more than fits; the value keeps a `\n` between lines. |
 | `toggle` | On or off |
 | `number` | A whole number (`min`, `max`) |
-| `choice` | One of a list (`options` is `layouts`, `collections`, `displays` or `screenSizes`, or a section's, e.g. `emulator:presets`) |
+| `choice` | One of a list (`picker="yes"` opens a dropdown on Select) (`options` is `layouts`, `collections`, `displays` or `screenSizes`, or a section's, e.g. `emulator:presets`) |
 | `list` | A read-only list (`empty` is shown when there's nothing in it) |
 | `note` | Text: `value`, or with `bind` a value from RetroFE; hidden when empty. `severity="warning"` (or `error`, `ok`) colors it when RetroFE doesn't say; `panel="yes"` puts it in a help panel instead of the rows when the page has one. |
 | `value` | A label and a read-only value, e.g. `<value label="Year" bind="game:year"/>`; hidden when empty |

@@ -337,6 +337,9 @@ private:
                      float clipTop = -1e9f, float clipBottom = 1e9f);
 
     std::vector<Forms::HitRect> hits_;
+    const Forms::Field* pickerField_ = nullptr;
+    std::vector<std::pair<std::string, std::string>> pickerOptions_;
+    int pickerSelection_ = 0, pickerTop_ = 0, pickerVisible_ = 1;
     bool mouseDisabledFocus_ = false;
     WidgetPainter painter_;
     Style style_;

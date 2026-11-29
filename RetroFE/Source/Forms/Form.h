@@ -108,6 +108,7 @@ namespace Forms
         std::string param;        // Results: parameter the chosen row's id is passed as (default "id")
         std::string start;        // Folder, File: model key of a folder the browser opens in when the field is empty, e.g. a slot's media folder
         std::string matching;     // Folder: model key of the extensions ("zip,7z") the browser counts in each folder
+        bool picker = false;      // Choice: Select opens a list of options
         bool letterJump = false;  // Results (jump="letter"): Left/Right jump to the previous/next first letter instead of a page
         std::string preview;      // model key of a picture (absolute path) shown in a help panel while the field is focused
         Severity severity = Severity::None;  // Note: how it's drawn when the model doesn't say (severity="warning")
@@ -461,6 +462,11 @@ namespace Forms
     // else a page further down (pageRows rows) at the nearest row that can
     // take focus. back (pageUp) from the bar: to returnRow, else the last
     // row; from the rows, a page up.
+    struct PickerGeometry { float top; float height; int visible; };
+    PickerGeometry pickerGeometry(float top, float available, float rowHeight, int count);
+    int pickerScroll(int selected, int top, int count, int visible);
+    int resultsPageTarget(int current, int first, int last, int pageRows, bool back);
+
     FocusMove jumpFocus(const std::vector<bool>& focusable, int current, bool inBar, int barSize, bool back, int pageRows, int returnRow = -1);
 
     // Which of the bar's buttons a jump lands on: the first that's ready (can
