@@ -661,7 +661,16 @@ static Test::Suite downloadScreens("download screens", [] {
         auto systems = f.model->options("download:coreSystems");
         check(systems.size() >= 2 && systems[0].first == "all"
               && std::any_of(systems.begin(), systems.end(), [](const auto& option) { return option.first == "Sega"; }), "a System choice");
+        f.model->set("download:coreQuery", "GENESIS PLUS");
+        cores = f.model->rows("download:cores", 1000);
+        check(cores.items.size() == 1 && cores.items[0].id == "genesis_plus_gx", "case insensitive name search");
+        f.model->set("download:coreQuery", "GENESIS_PLUS");
+        cores = f.model->rows("download:cores", 1000);
+        check(cores.items.size() == 1 && cores.items[0].id == "genesis_plus_gx", "case insensitive core id search");
+        f.model->set("download:coreQuery", "FCEUMM");
         f.model->set("download:coreSystem", "Sega");
+        check(f.model->rows("download:cores", 1000).items.empty(), "query combines with system");
+        f.model->set("download:coreQuery", "");
         cores = f.model->rows("download:cores", 1000);
         check(cores.items.size() == 1 && cores.items[0].id == "genesis_plus_gx" && cores.items[0].detail == "Not installed", "filtered by system");
 

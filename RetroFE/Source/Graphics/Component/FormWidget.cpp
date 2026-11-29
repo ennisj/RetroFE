@@ -88,6 +88,8 @@ void FormWidget::bind(const Forms::Form* form, Forms::Model* model)
 {
     form_ = form;
     model_ = model;
+    pickerField_ = nullptr;
+    pickerOptions_.clear();
     pinned_ = form && style_.pinActions ? Forms::pinnedActions(*form) : std::vector<const Field*>{};
     bar_.clear();
     barFocus_ = -1;
@@ -917,6 +919,17 @@ void FormWidget::moveFocus(int direction)
 void FormWidget::jump(bool back)
 {
     focusGuarded_ = false;
+    if (barFocus_ < 0 && focus_ >= 0 && rows_[focus_].kind == RowKind::Item) {
+        const Field* list = rows_[focus_].field;
+        int first = focus_, last = focus_;
+        while (first > 0 && rows_[first - 1].kind == RowKind::Item && rows_[first - 1].field == list) --first;
+        while (last + 1 < static_cast<int>(rows_.size()) && rows_[last + 1].kind == RowKind::Item && rows_[last + 1].field == list) ++last;
+        int target = Forms::resultsPageTarget(focus_, first, last, pageRows_, back);
+        if (target >= 0) { focusRow(target); return; }
+        if (back) {
+            for (int i = first - 1; i >= 0; --i) if (rows_[i].focusable) { focusRow(i); return; }
+        }
+    }
     if (std::none_of(rows_.begin(), rows_.end(), [](const Row& r) { return r.focusable; })) {
         scroll_ = Forms::scrollRows(scroll_, back ? -pageRows_ : pageRows_, static_cast<int>(rows_.size()), rowHeight(), pageRows_ * rowHeight());
         manualScroll_ = true;
@@ -995,6 +1008,16 @@ std::pair<float, float> FormWidget::windowToLayout(float x, float y, int width, 
 bool FormWidget::click(float x, float y)
 {
     if (editing_) return true;
+    if (pickerField_) {
+        int hit = Forms::hitTest(hits_, x, y);
+        if (hit >= 2000000 && hit - 2000000 < static_cast<int>(pickerOptions_.size())) {
+            pickerSelection_ = hit - 2000000;
+            return navigate(Nav::Select);
+        }
+        pickerField_ = nullptr;
+        stale_ = true;
+        return true;
+    }
     int hit = Forms::hitTest(hits_, x, y);
     if (hit == -1) {
         if (confirm_.armed()) { confirm_.cancel(); stale_ = true; }
@@ -1029,6 +1052,31 @@ bool FormWidget::navigate(Nav nav)
 {
     if (!form_ || !model_) {
         return nav != Nav::Back;
+    }
+    if (pickerField_) {
+        int count = static_cast<int>(pickerOptions_.size());
+        if (nav == Nav::Back) pickerField_ = nullptr;
+        else if (nav == Nav::Select) {
+            if (count) {
+                std::string before = model_->get(pickerField_->bind);
+                model_->set(pickerField_->bind, pickerOptions_[pickerSelection_].first);
+                if (model_->get(pickerField_->bind) != before) markEdited();
+            }
+            pickerField_ = nullptr;
+        } else if (count) {
+            if (nav == Nav::LetterUp || nav == Nav::LetterDown) {
+                std::vector<std::string> labels;
+                for (const auto& option : pickerOptions_) labels.push_back(option.second);
+                pickerSelection_ = Forms::letterJump(labels, pickerSelection_, nav == Nav::LetterDown ? 1 : -1);
+            } else {
+                int delta = nav == Nav::Up ? -1 : nav == Nav::Down ? 1 :
+                    (nav == Nav::Left || nav == Nav::PageUp) ? -pickerVisible_ :
+                    (nav == Nav::Right || nav == Nav::PageDown) ? pickerVisible_ : 0;
+                pickerSelection_ = std::clamp(pickerSelection_ + delta, 0, count - 1);
+            }
+        }
+        stale_ = true;
+        return true;
     }
     // While editing, the controls drive the on-screen keyboard instead
     if (editing_) {
@@ -1160,8 +1208,21 @@ void FormWidget::activate(const Row& row)
             startEditing(field);
         }
         break;
-    case FieldType::Toggle:
     case FieldType::Choice:
+        if (field.picker) {
+            pickerOptions_ = model_->options(field.options);
+            if (!pickerOptions_.empty()) {
+                pickerField_ = &field;
+                pickerSelection_ = 0;
+                for (size_t i = 0; i < pickerOptions_.size(); ++i)
+                    if (pickerOptions_[i].first == model_->get(field.bind)) pickerSelection_ = static_cast<int>(i);
+                pickerTop_ = 0;
+            }
+            break;
+        }
+        change(field, 1);
+        break;
+    case FieldType::Toggle:
         change(field, 1);
         break;
     case FieldType::Button:
@@ -1432,6 +1493,7 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
             parts.push_back(HintPart{ text, font, false, priority });
         }
     };
+    if (pickerField_) { add("Select: choose   Back: cancel"); return parts; }
     if (editing_) {
         add(editingMultiline() ? "Enter: new line   Ctrl+Enter: keep   Esc: cancel   Ctrl+V: paste"
                                : "Type, then Enter to keep or Esc to cancel. Ctrl+V pastes.");
@@ -1446,6 +1508,7 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
     }
     if (row && row->kind == RowKind::Item) {
         add(row->action.empty() && (!field || field->open.empty()) ? "" : row->action.compare(0, 12, "browse.pick:") == 0 ? "Select: choose" : "Select: open");
+        add("Page up/down: page");
         add(field && field->letterJump ? "Left/Right: letter" : "Left/Right: page", nullptr, field && field->letterJump ? 0 : 1);
         if (letterControls_) {
             add("Letter up/down: letter", nullptr, 0);
@@ -1457,7 +1520,7 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
         case FieldType::Text:   add("Select: edit"); break;
         case FieldType::Number: add("Left/Right: change   Select: type"); break;
         case FieldType::Toggle: add("Select: change"); break;
-        case FieldType::Choice: add("Left/Right: change"); break;
+        case FieldType::Choice: add(field->picker ? "Select: choose   Left/Right: change" : "Left/Right: change"); break;
         case FieldType::Button:
             // A button that can't run says why while it's focused, rather than on a row of its own
             if (problem.empty()) {
@@ -1481,7 +1544,7 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
         add(inBar ? "Up/Down: scroll   Page up/down: page" : "Up/Down: scroll   Left/Right: page   Page up/down: page");
     }
     // The jump to the pinned bar; after a change that can be saved, in the success color
-    if (barCanFocus()) {
+    if (barCanFocus() && !(row && row->kind == RowKind::Item)) {
         if (inBar) {
             add("Left/Right: choose");
             if (std::any_of(rows_.begin(), rows_.end(), [](const Row& r) { return r.focusable; })) {
@@ -2100,6 +2163,30 @@ void FormWidget::draw()
     for (const std::string& statusLine : statusLines_) {
         painter_.textWith(statusFont, statusLine, left, statusY + textOffset, width, size, 1.0f);
         statusY += row;
+    }
+    if (pickerField_) {
+        auto geometry = Forms::pickerGeometry(top, visible, row, static_cast<int>(pickerOptions_.size()));
+        pickerVisible_ = geometry.visible;
+        pickerTop_ = Forms::pickerScroll(pickerSelection_, pickerTop_, static_cast<int>(pickerOptions_.size()), pickerVisible_);
+        float panelHeight = geometry.height;
+        float panelTop = geometry.top;
+        float panelLeft = left - padding / 2.0f;
+        float panelWidth = width + padding;
+        painter_.rect(panelLeft, panelTop, panelWidth, panelHeight, style_.pickerBackground, style_.pickerBackgroundAlpha);
+        SDL_Color frame = style_.separatorAlpha > 0.0f ? style_.separator : style_.pickerFrame;
+        float frameAlpha = style_.separatorAlpha > 0.0f ? style_.separatorAlpha : 0.25f;
+        painter_.rect(panelLeft, panelTop, panelWidth, line, frame, frameAlpha);
+        painter_.rect(panelLeft, panelTop + panelHeight - line, panelWidth, line, frame, frameAlpha);
+        painter_.rect(panelLeft, panelTop, line, panelHeight, frame, frameAlpha);
+        painter_.rect(panelLeft + panelWidth - line, panelTop, line, panelHeight, frame, frameAlpha);
+        hits_.clear();
+        for (int i = 0; i < pickerVisible_; ++i) {
+            int index = pickerTop_ + i;
+            float y = panelTop + i * row;
+            if (index == pickerSelection_) drawHighlight(y, row);
+            painter_.text(pickerOptions_[index].second, left, y + textOffset, width, size, false, 1.0f);
+            hits_.push_back({left - padding / 2, y, width + padding, row, 2000000 + index});
+        }
     }
     if (style_.showHints) {
         // One line, piece by piece: a piece in a font of its own (a reason, the

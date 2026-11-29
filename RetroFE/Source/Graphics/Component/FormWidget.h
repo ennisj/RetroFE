@@ -102,6 +102,9 @@ public:
         bool showBackButton = true;
         std::string backText = "< Back", closeText = "< Close";
         float headerAlpha = 0.7f;           // section headers (headerColor)
+        SDL_Color pickerBackground{ 16, 24, 32, 255 };
+        float pickerBackgroundAlpha = 0.96f;
+        SDL_Color pickerFrame{ 255, 255, 255, 255 };
         SDL_Color separator{ 255, 255, 255, 255 };
         float separatorAlpha = 0.0f;        // a line under headers and between results; 0: none
         SDL_Color imageBackground{ 0, 0, 0, 255 };
@@ -337,6 +340,9 @@ private:
                      float clipTop = -1e9f, float clipBottom = 1e9f);
 
     std::vector<Forms::HitRect> hits_;
+    const Forms::Field* pickerField_ = nullptr;
+    std::vector<std::pair<std::string, std::string>> pickerOptions_;
+    int pickerSelection_ = 0, pickerTop_ = 0, pickerVisible_ = 1;
     bool mouseDisabledFocus_ = false;
     WidgetPainter painter_;
     Style style_;

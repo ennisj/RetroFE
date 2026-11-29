@@ -82,6 +82,7 @@ namespace
             field.visibleWhen = attribute(node, "visibleWhen");
             field.defaultValue = attribute(node, "default");
             field.options = attribute(node, "options");
+            field.picker = field.type == Forms::FieldType::Choice && Forms::isTruthy(attribute(node, "picker"));
             field.filterName = attribute(node, "filter");
             field.pattern = attribute(node, "pattern");
             field.empty = attribute(node, "empty");
@@ -659,6 +660,36 @@ FocusMove moveFocus(const std::vector<bool>& focusable, int current, bool inBar,
     }
     move.row = direction < 0 ? lastFocusable(focusable) : firstFocusable(focusable);
     return move;
+}
+
+PickerBackground pickerBackground(std::uint32_t formColor, float formAlpha,
+                                  std::optional<std::uint32_t> color, std::optional<float> alpha)
+{
+    return {color.value_or(formAlpha >= 0.9f ? formColor : 0x101820), alpha.value_or(0.96f)};
+}
+
+PickerGeometry pickerGeometry(float top, float available, float rowHeight, int count)
+{
+    if (rowHeight <= 0 || count <= 0) return {top, 0, 0};
+    int visible = std::max(1, std::min(count, static_cast<int>(std::max(rowHeight, available) / rowHeight)));
+    float height = visible * rowHeight;
+    return {top + std::max(0.0f, (available - height) / 2.0f), height, visible};
+}
+
+int pickerScroll(int selected, int top, int count, int visible)
+{
+    if (count <= 0 || visible <= 0) return 0;
+    selected = std::clamp(selected, 0, count - 1);
+    top = std::clamp(top, 0, std::max(0, count - visible));
+    if (selected < top) top = selected;
+    if (selected >= top + visible) top = selected - visible + 1;
+    return top;
+}
+
+int resultsPageTarget(int current, int first, int last, int pageRows, bool back)
+{
+    if (current < first || current > last || (back ? current == first : current == last)) return -1;
+    return std::clamp(current + (back ? -1 : 1) * std::max(1, pageRows), first, last);
 }
 
 FocusMove jumpFocus(const std::vector<bool>& focusable, int current, bool inBar, int barSize, bool back, int pageRows, int returnRow)

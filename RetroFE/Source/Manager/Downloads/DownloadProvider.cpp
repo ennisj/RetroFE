@@ -21,6 +21,7 @@
 #include "../../Utility/Log.h"
 #include <algorithm>
 #include <ctime>
+#include <cctype>
 #include <set>
 
 namespace
@@ -126,7 +127,7 @@ const std::set<std::string>& DownloadProvider::keys()
         "supported", "unsupported", "running", "runningHere", "installingHere", "checkStatus", "hasWarnings",
         "retroArchInstalled", "needsRetroArch", "hasRetroArch", "name", "description", "folder", "folderPath", "system",
         "installed", "available", "size", "source", "launcher", "checks", "checksumNote", "progress", "fraction", "message",
-        "isInstalled", "canInstall", "canUpdate", "isRetroArchInstalled", "coreSystem", "coresStatus", "hasCoreWarnings", "coresReady",
+        "isInstalled", "canInstall", "canUpdate", "isRetroArchInstalled", "coreSystem", "coreQuery", "coresStatus", "hasCoreWarnings", "coresReady",
         // lists, rows and options
         "warnings", "coreWarnings", "emulators", "retroArchLink", "cores", "coreSystems",
         // actions
@@ -602,6 +603,7 @@ std::string DownloadProvider::get(const std::string& key, const Screen& screen)
     if (key == "runningHere") return yesNo(isRunningHere(screen));
     if (key == "installingHere") return yesNo(isRunningHere(screen) && (job_ == Job::Install || job_ == Job::InstallCore));
     if (key == "coreSystem") return coreSystem_;
+    if (key == "coreQuery") return coreQuery_;
     if (!supportedOn(screen) && (key == "canInstall" || key == "canUpdate" || key == "isInstalled" || key == "isRetroArchInstalled")) {
         return "no";
     }
@@ -663,7 +665,11 @@ Forms::Severity DownloadProvider::severity(const std::string& key, const Screen&
 void DownloadProvider::set(const std::string& key, const std::string& value, const Screen& screen)
 {
     (void)screen;
-    if (key == "coreSystem") {
+    if (key == "coreQuery") {
+        coreQuery_ = value;
+        generation_++;
+    }
+    else if (key == "coreSystem") {
         coreSystem_ = value.empty() ? "all" : value;
         generation_++;
     }
@@ -706,7 +712,13 @@ Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const S
         result.items.push_back(row);
     }
     else if (key == "cores" && retroArchInstalled()) {
+        auto lower = [](std::string value) {
+            std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return value;
+        };
+        const std::string query = lower(coreQuery_);
         for (const auto& listed : cores_.cores) {
+            if (!query.empty() && lower(listed.name).find(query) == std::string::npos && lower(listed.core).find(query) == std::string::npos) continue;
             if (coreSystem_ != "all" && listed.system != coreSystem_) continue;
             Forms::Row row;
             row.id = listed.core;

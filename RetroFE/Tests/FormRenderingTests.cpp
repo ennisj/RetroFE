@@ -55,6 +55,38 @@ namespace
 static Test::Suite renderingSuite("rendering", [] {
     using Forms::FocusTarget;
 
+    run("picker background defaults", [] {
+        auto explicitStyle = Forms::pickerBackground(0xabcdef, 0.0f, 0x123456, 0.7f);
+        check(explicitStyle.color == 0x123456 && explicitStyle.alpha == 0.7f, "layout values win");
+        auto transparent = Forms::pickerBackground(0xabcdef, 0.0f);
+        check(transparent.color == 0x101820 && transparent.alpha == 0.96f, "transparent form uses fallback");
+        auto opaque = Forms::pickerBackground(0xabcdef, 0.9f);
+        check(opaque.color == 0xabcdef && opaque.alpha == 0.96f, "opaque form uses its color");
+        auto partial = Forms::pickerBackground(0xabcdef, 0.0f, {}, 0.5f);
+        check(partial.color == 0x101820 && partial.alpha == 0.5f, "attributes default independently");
+    });
+
+    run("picker scrolling and results paging", [] {
+        auto geometry = Forms::pickerGeometry(10, 100, 20, 3);
+        check(geometry.top == 30 && geometry.height == 60 && geometry.visible == 3, "picker centered and sized to options");
+        check(Forms::pickerGeometry(10, 100, 20, 20).visible == 5, "picker limited to available rows");
+        check(Forms::pickerGeometry(10, 100, 20, 0).visible == 0, "empty picker geometry");
+        check(Forms::pickerScroll(9, 0, 12, 4) == 6, "selection scrolls down into view");
+        check(Forms::pickerScroll(1, 6, 12, 4) == 1, "selection scrolls up into view");
+        check(Forms::pickerScroll(0, 5, 0, 4) == 0, "empty picker");
+        check(Forms::resultsPageTarget(5, 2, 12, 4, false) == 9, "middle page down");
+        check(Forms::resultsPageTarget(10, 2, 12, 4, false) == 12, "last page reaches last row");
+        check(Forms::resultsPageTarget(12, 2, 12, 4, false) == -1, "last row falls through");
+        check(Forms::resultsPageTarget(5, 2, 12, 4, true) == 2, "page up clamps to first");
+        check(Forms::resultsPageTarget(2, 2, 12, 4, true) == -1, "first row falls through");
+        check(Forms::resultsPageTarget(1, 2, 12, 4, false) == -1, "outside list falls through");
+    });
+    run("picker attribute parses", [] {
+        std::string error;
+        auto form = Forms::parse(R"(<form id="t"><choice bind="x" picker="yes"/><choice bind="y"/></form>)", error);
+        check(form && form->fields.size() == 2 && form->fields[0].picker && !form->fields[1].picker, "picker is opt in");
+    });
+
     run("initial form focus and restoration", [] {
         std::string error;
         auto form = Forms::parse(Forms::builtinForm("emulator-new"), error);

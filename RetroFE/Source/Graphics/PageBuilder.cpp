@@ -1240,6 +1240,16 @@ void PageBuilder::buildForms(xml_node<>* layout, Page* page, int monitor)
 		}
 
 		auto* form = new FormWidget(*page, font, focusFont, formMonitor);
+		buildViewInfo(componentXml, form->baseViewInfo);
+		const auto& view = form->baseViewInfo;
+		auto formColor = (static_cast<std::uint32_t>(view.BackgroundRed * 255) << 16)
+		               | (static_cast<std::uint32_t>(view.BackgroundGreen * 255) << 8)
+		               | static_cast<std::uint32_t>(view.BackgroundBlue * 255);
+		auto picker = Forms::pickerBackground(formColor, view.BackgroundAlpha);
+		SDL_Color pickerDefault{static_cast<Uint8>(picker.color >> 16), static_cast<Uint8>(picker.color >> 8), static_cast<Uint8>(picker.color), 255};
+		style.pickerBackground = color(componentXml, "pickerBackgroundColor", pickerDefault);
+		style.pickerBackgroundAlpha = number(componentXml, "pickerBackgroundAlpha", picker.alpha);
+		style.pickerFrame = color(componentXml, "fontColor", fontColor_);
 		form->setStyle(style);
 		// Text in other colors: the same font again in that color, when the page sets one
 		const std::pair<const char*, FormWidget::FontRole> colorFonts[] = {
@@ -1259,7 +1269,6 @@ void PageBuilder::buildForms(xml_node<>* layout, Page* page, int monitor)
 				form->setFont(role, addFont(componentXml, nullptr, formMonitor, &fontColor));
 			}
 		}
-		buildViewInfo(componentXml, form->baseViewInfo);
 		loadTweens(form, componentXml);
 		page->addComponent(form);
 		trace(form, nullptr, componentXml);

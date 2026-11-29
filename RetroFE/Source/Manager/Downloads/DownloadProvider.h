@@ -168,5 +168,6 @@ namespace Manager
         bool coreOpen_ = false;
         Screen coreScreen_;
         std::string coreSystem_ = "all";
+        std::string coreQuery_;
     };
 }
