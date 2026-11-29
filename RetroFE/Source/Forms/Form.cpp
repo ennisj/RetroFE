@@ -472,6 +472,11 @@ std::string ellipsize(const std::string& text, float width, const std::function<
     return shortened(low);
 }
 
+std::vector<std::string> confirmationLines(const std::string& question, float width, const std::function<float(const std::string&)>& measure)
+{
+    return wrapText(question + " Select again to confirm.", width, measure);
+}
+
 std::vector<std::string> wrapText(const std::string& text, float width, const std::function<float(const std::string&)>& measure)
 {
     std::vector<std::string> lines;

@@ -77,6 +77,7 @@ class ScreensTests(unittest.TestCase):
 
     def test_expect_differs_parse(self):
         self.assertEqual(screens.parse_script('expect-differs view 0.1 0.5 0.9 1')[0]['args'], ['view', 0.1, 0.5, 0.9, 1.0])
+        self.assertEqual(screens.parse_script('expect-same view 0.1 0.5 0.9 1')[0]['args'], ['view', 0.1, 0.5, 0.9, 1.0])
         for command in ('expect-differs view 0 0 2 1', 'expect-differs view 0 1 1 0', 'quit\nwait 1'):
             with self.assertRaises(ValueError):
                 screens.parse_script(command)

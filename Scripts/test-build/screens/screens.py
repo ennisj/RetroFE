@@ -111,7 +111,7 @@ def parse_script(text):
                 if not re.fullmatch('[A-Za-z0-9_-]+', remainder):
                     raise ValueError('invalid shot name')
                 args = [remainder]
-            elif command == 'expect-differs':
+            elif command in ('expect-differs', 'expect-same'):
                 fields = remainder.split()
                 if len(fields) != 5 or not re.fullmatch('[A-Za-z0-9_-]+', fields[0]):
                     raise ValueError('expected shot name and four region fractions')
@@ -500,15 +500,16 @@ def run(install_dir, script, out, width=960, height=540, timeout=120):
                     saved_shots[arguments[0]] = (shot_width, shot_height, rgb)
                     if drawn and current['blank']:
                         raise RuntimeError('blank screenshot')
-                elif operation == 'expect-differs':
+                elif operation in ('expect-differs', 'expect-same'):
                     if arguments[0] not in saved_shots:
                         raise RuntimeError('unknown shot: ' + arguments[0])
                     old_width, old_height, old_rgb = saved_shots[arguments[0]]
                     new_width, new_height, new_rgb = win.capture(window_handle)
                     if (old_width, old_height) != (new_width, new_height):
                         raise RuntimeError('screenshot dimensions changed')
-                    if not region_differs(new_width, new_height, old_rgb, new_rgb, arguments[1:]):
-                        raise RuntimeError('screenshot region did not differ: ' + arguments[0])
+                    differs = region_differs(new_width, new_height, old_rgb, new_rgb, arguments[1:])
+                    if differs != (operation == 'expect-differs'):
+                        raise RuntimeError('screenshot region did not meet ' + operation + ': ' + arguments[0])
                 elif operation == 'wait-file':
                     end = time.monotonic() + arguments[1]
                     while not (root / arguments[0]).is_file() or (arguments[2] is not None and arguments[2] not in contents(root / arguments[0])):

@@ -44,6 +44,7 @@ namespace Manager
             bool running = false, copying = false, changed = false;
             size_t found = 0, copied = 0, already = 0, conflicts = 0, missing = 0;
             size_t filesHandled = 0, filesToCopy = 0;
+            uintmax_t bytesHandled = 0, bytesToCopy = 0;
             size_t artworkUnusable = 0;
             size_t artworkGames = 0, artworkCopied = 0, artworkAlready = 0, artworkConflicts = 0, artworkLeft = 0;
             bool artworkFound = false, systemArtwork = false, metadataFound = false;
@@ -61,7 +62,8 @@ namespace Manager
         // Also used by tests: progress is called between chunks, before publishing a file.
         static Status run(const Request& request, bool copy, std::atomic<bool>& stop,
                           Space space = {}, Progress progress = {},
-                          std::function<void(size_t, size_t)> counts = {});
+                          std::function<void(uintmax_t, uintmax_t)> counts = {},
+                          std::function<void(size_t, size_t)> fileCounts = {});
     private:
         mutable std::mutex mutex_;
         std::thread worker_;

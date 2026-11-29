@@ -1761,10 +1761,10 @@ namespace
     constexpr float buttonGap = 0.5f;
 }
 
-const std::vector<std::string>& FormWidget::barQuestion(const Field& field, float width)
+std::vector<std::string> FormWidget::barQuestion(const Field& field, float width)
 {
     std::string question = model_ ? Forms::confirmText(field, *model_) : field.confirm;
-    return wrap(question + " Select again to confirm.", width / noteScale);
+    return Forms::confirmationLines(question, width / noteScale, [&](const std::string& text) { return painter_.textWidth(text, fontSize()); });
 }
 
 float FormWidget::barHeight()

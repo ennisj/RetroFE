@@ -1,3 +1,4 @@
+#include <condition_variable>
 /* This file is part of RetroFE.
  *
  * RetroFE is free software: you can redistribute it and/or modify
@@ -179,7 +180,7 @@ namespace
     // library of RetroFE's Windows launchers, as the downloads write them
     struct Fixture
     {
-        Fixture(const std::string& root, std::unique_ptr<Downloads::Http> http, bool supported = true)
+        Fixture(const std::string& root, std::unique_ptr<Downloads::Http> http, bool supported = true, Downloads::Progress progress = {})
             : indexer(options(root))
             , editor(root)
         {
@@ -196,6 +197,7 @@ namespace
                 return std::move(*owned);
             };
             hooks.supported = supported;
+            hooks.progress = std::move(progress);
             hooks.prepare = [this](Downloads::Service& service) {
                 service.now = [this] { return seconds; };
                 service.freeSpace = [](const std::string&, uint64_t& available) {
@@ -563,21 +565,28 @@ static Test::Suite downloadScreens("download screens", [] {
         check(makeZip(zip, { { "duckstation-qt-x64-ReleaseLTCG.exe", std::string(32 * 1024 * 1024, 'x') } }), "zip");
         auto http = std::make_unique<ServingHttp>();
         serveDuckStation(*http, readFile(zip));
-        Fixture f(root, std::move(http));
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool reached = false, released = false;
+        Fixture f(root, std::move(http), true, [&](const std::string& text, uint64_t done, uint64_t total) {
+            if (text != "Installing DuckStation..." || !done || !total) return;
+            std::unique_lock<std::mutex> lock(mutex);
+            if (reached) return;
+            reached = true; cv.notify_one();
+            cv.wait(lock, [&] { return released; });
+        });
         f.model->setScreen("download-emulator", { { "id", "emulator-duckstation" } });
         check(f.model->runAction("download.install").ok, "Install starts");
-        bool sawFraction = false;
-        auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-        while (std::chrono::steady_clock::now() < until) {
-            if (f.model->get("download:progress") == "Installing DuckStation...") {
-                auto fraction = Forms::parseProgress(f.model->get("download:fraction"));
-                if (fraction.kind == Forms::ProgressKind::Fraction && fraction.fraction > 0 && fraction.fraction <= 1) {
-                    sawFraction = true;
-                    break;
-                }
-            }
-            std::this_thread::yield();
+        bool arrived;
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            arrived = cv.wait_for(lock, std::chrono::seconds(20), [&] { return reached; });
         }
+        auto fraction = Forms::parseProgress(f.model->get("download:fraction"));
+        bool sawFraction = arrived && f.model->get("download:progress") == "Installing DuckStation..."
+            && fraction.kind == Forms::ProgressKind::Fraction && fraction.fraction > 0 && fraction.fraction <= 1;
+        { std::lock_guard<std::mutex> lock(mutex); released = true; }
+        cv.notify_one();
         check(sawFraction, "unpacking reports a numeric fraction");
         check(f.waitForJob(), "installation finishes");
     });

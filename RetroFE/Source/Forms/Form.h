@@ -386,6 +386,7 @@ namespace Forms
     // Text split into lines no wider than width: at spaces, and within a word
     // (at a whole character) only when the word alone is too wide, e.g. a long
     // path. Each line of the text starts a new line; an empty one stays empty.
+    std::vector<std::string> confirmationLines(const std::string& question, float width, const std::function<float(const std::string&)>& measure);
     std::vector<std::string> wrapText(const std::string& text, float width, const std::function<float(const std::string&)>& measure);
 
     // How a row of width is shared between a label on the left and a detail on

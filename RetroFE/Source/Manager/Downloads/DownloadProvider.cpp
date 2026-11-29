@@ -294,11 +294,14 @@ void DownloadProvider::finish(const std::string& id, const Downloads::Outcome& o
 void DownloadProvider::work(Downloads::Service& downloads, Job job, const std::string& target)
 {
     Downloads::Progress progress = [this](const std::string& text, uint64_t done, uint64_t total) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (!text.empty()) progress_ = text;
-        done_ = done;
-        total_ = total;
-        generation_++;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!text.empty()) progress_ = text;
+            done_ = done;
+            total_ = total;
+            generation_++;
+        }
+        if (hooks_.progress) hooks_.progress(text, done, total);
     };
     switch (job) {
     case Job::None:

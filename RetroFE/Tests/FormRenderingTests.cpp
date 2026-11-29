@@ -174,7 +174,9 @@ static Test::Suite renderingSuite("rendering", [] {
 
     run("confirmation lines grow the pinned bar", [] {
         auto shortQuestion = Forms::wrapText("Continue?", 100.0f, measure);
-        auto longQuestion = Forms::wrapText("Download this emulator and install it now?", 100.0f, measure);
+        auto longQuestion = Forms::confirmationLines("Download this emulator and install it now?", 100.0f, measure);
+        check(!longQuestion.empty() && longQuestion.front().front() != '!', "confirmation has no error prefix");
+        for (const auto& line : longQuestion) check(measure(line) <= 100.0f, "confirmation fits bar width");
         check(shortQuestion.size() == 1, "short question uses one line");
         check(longQuestion.size() > 1, "long question wraps");
         float base = Forms::barHeight(2, 0, 20.0f, 5.0f);
