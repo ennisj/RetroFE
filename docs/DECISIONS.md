@@ -730,6 +730,33 @@ Made while building the design review (M22); the option not taken in brackets.
   thin characters drop out of small text on Home ("v deos", "Ted s"). It is
   probably the half-size window; check Home on the PC at full size.
 
+### M55. Round 45: fixes from the review of rounds 42–44 — Decided (2026-11-29)
+An adversarial review (Claude Fable 5.1, your yes) of rounds 42–44; its findings checked against the
+code before fixing. No crashes or races were found; the download bars, confirmation wrap, cores paging
+and dropdown met the requests.
+- **The pointer shows when the mouse is used** on layout-drawn screens, because packaged installs ship
+  `hideMouse=true` and clicks were landing under an invisible pointer. Keys or a pad hide it again when
+  hideMouse is on; a left click while it is hidden only shows it.
+- **A mouse button mapped to a control is that control** on layout-drawn screens (a trackball's
+  `select = mouseButtonLeft`); only unmapped buttons act at the pointer. Round 43 had taken every
+  press for the form. No default mapping uses mouse buttons. **ImGui screens** (the theme editor
+  above all) keep the mouse as before, mapped buttons and double clicks included; Codex's patch had
+  changed them too, and that was taken out.
+- **Double clicks are dropped**, and so is a second click within 300 ms of one that changed the
+  screen, armed a confirmation or started a "Press it now" capture, so a double click can't arm and
+  confirm Remove, or enter a folder and pick what's under the pointer in it.
+- **Select, Left and Right do nothing on a disabled row or button** that a click focused (it was
+  possible to toggle "Capture mouse" in a window).
+- **A click outside the text being edited keeps the text and then acts**; a click on the field
+  itself keeps editing.
+- **The title row with "< Back" is pinned** above the scrolling rows, like the bar below them.
+- **The wheel scrolls** three rows a notch (it moved focus before) and uses SDL's value as given,
+  which already follows the OS's natural-scrolling setting. Focus moves only if it would leave view.
+- **Mouse input resets "leave again to discard"**, as keys do.
+- **Add games progress is by bytes**; it was by files and ran one file ahead.
+- **Not changed:** Page Up/Down still don't repeat when held; the on-screen keyboard's keys still
+  can't be clicked (an edit started by a click can now be finished by clicking elsewhere).
+
 ### M54. Round 44: the RetroArch cores screen — Decided (2026-11-28)
 Your notes after using it.
 - **A Search box** matches part of a core's name or its file name (`snes9x`), as you type, and
