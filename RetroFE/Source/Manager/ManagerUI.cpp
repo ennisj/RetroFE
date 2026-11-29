@@ -14,6 +14,7 @@
  * along with RetroFE.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "ManagerUI.h"
+#include "../Control/UserInput.h"
 #include "../Utility/MousePolicy.h"
 #include "../SDL.h"
 #include <thread>
@@ -44,9 +45,10 @@ namespace
     constexpr const char* settingsForm = "settings";
 }
 
-ManagerUI::ManagerUI(Configuration& config)
+ManagerUI::ManagerUI(Configuration& config, UserInput& input)
     : config_(config)
     , model_(config)
+    , input_(input)
 {
     // Setup reads firstCollection as RetroFE uses it (command-line overrides included)
     Setup::setConfiguration(&config_);
@@ -402,6 +404,7 @@ void ManagerUI::show()
     view_.discardImages();
     retireScreen();
 
+    if (pointerClickInProgress_ || (context_ && ImGui::GetCurrentContext() == context_ && ImGui::IsMouseReleased(0))) pointerClicks_.guard(SDL_GetTicks());
     bool wasOpen = open_;
     status_.clear();
     capture_.clear();   // a capture belongs to the screen that asked for it
@@ -452,6 +455,7 @@ void ManagerUI::close()
     systemPick_.reset();
     browserOpening_.reset();
     mouseUse_.reset();
+    pointerClicks_.reset();
     nav_.clear();
     hubProgress_.reset();
     leave_.reset();
@@ -764,9 +768,34 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
         }
         if (e.type == SDL_MOUSEBUTTONDOWN) mouseUse_.press(SDL_GetTicks(), e.button.which == SDL_TOUCH_MOUSEID);
     }
+    const bool mouseDown = e.type == SDL_MOUSEBUTTONDOWN;
+    const bool mappedMouse = mouseDown && input_.mouseButtonMapped(e.button.button);
+    // Double clicks and quick second clicks after a click that changed something are dropped:
+    // pointer clicks on layout pages and in the ImGui form fallback, and every press during a
+    // capture. Mapped buttons on layout pages are controls (never dropped), and an ImGui screen
+    // such as the theme editor owns its mouse, double clicks included.
+    const bool pointerFiltered = capture_.active() || (page_ ? !mappedMouse : !screen_);
+    if (open_ && mouseDown && pointerFiltered && !pointerClicks_.accepts(e.button.clicks, SDL_GetTicks())) return true;
+    if (open_ && page_) {
+        bool hide = false;
+        config_.getProperty("hideMouse", hide);
+        if (e.type == SDL_KEYDOWN || e.type == SDL_CONTROLLERBUTTONDOWN || (e.type == SDL_CONTROLLERAXISMOTION && std::abs(static_cast<int>(e.caxis.value)) > 16000) || e.type == SDL_JOYBUTTONDOWN || (e.type == SDL_JOYHATMOTION && e.jhat.value != SDL_HAT_CENTERED) || (e.type == SDL_JOYAXISMOTION && std::abs(static_cast<int>(e.jaxis.value)) > 16000)) {
+            if (hide) SDL_ShowCursor(SDL_DISABLE);
+        }
+        if (e.type == SDL_MOUSEMOTION && e.motion.which != SDL_TOUCH_MOUSEID && (e.motion.xrel || e.motion.yrel)) {
+            if (!SDL::hasWarped() || SDL_GetTicks() - SDL::lastWarp() >= Browser::MouseUse::warpQuietMs) SDL_ShowCursor(SDL_ENABLE);
+        }
+        if (mouseDown && e.button.which != SDL_TOUCH_MOUSEID) {
+            bool hidden = SDL_ShowCursor(SDL_QUERY) == SDL_DISABLE;
+            SDL_ShowCursor(SDL_ENABLE);
+            if (hidden && !mappedMouse && e.button.button == SDL_BUTTON_LEFT) { leave_.reset(); return true; }
+        }
+    }
+    if (open_ && (e.type == SDL_MOUSEWHEEL || (screen_ && mouseDown && e.button.button == SDL_BUTTON_LEFT && !mappedMouse))) leave_.reset();
     // Press it now takes every input first, the Settings key and Escape included
     if (open_ && capture_.active()) {
-        return captureEvent(e);
+        bool handled = captureEvent(e);
+        return e.type == SDL_MOUSEBUTTONUP ? false : handled;
     }
     // Kiosk mode keeps people out of Settings, where they could turn it off
     if (e.type == SDL_KEYDOWN && e.key.keysym.scancode == toggleKey_ && !locked_) {
@@ -800,8 +829,9 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
                 return false;
             }
         }
-        // Mouse presses belong to the form, not to mapped RetroFE controls.
+        // Mapped buttons remain RetroFE controls.
         if (e.type == SDL_MOUSEBUTTONDOWN) {
+            if (mappedMouse) return false;
             SDL_Window* window = SDL::getWindow(widget_->monitor());
             if (!keyboardPage_ && window && e.button.windowID == SDL_GetWindowID(window)) {
                 if (e.button.button == SDL_BUTTON_X1) {
@@ -810,7 +840,13 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
                     int width, height;
                     SDL_GetWindowSize(window, &width, &height);
                     auto point = widget_->windowToLayout(static_cast<float>(e.button.x), static_cast<float>(e.button.y), width, height);
+                    if (!widget_->clickIsBack(point.first, point.second)) leave_.reset();
+                    bool armed = widget_->confirmationArmed();
+                    pointerClickInProgress_ = true;
                     if (!widget_->click(point.first, point.second)) requestBack();
+                    if (widget_) handleWidgetResults();
+                    pointerClickInProgress_ = false;
+                    if (widget_ && !armed && widget_->confirmationArmed()) pointerClicks_.guard(SDL_GetTicks());
                 }
             }
             return true;
@@ -818,7 +854,7 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
         if (e.type == SDL_MOUSEWHEEL) {
             SDL_Window* window = SDL::getWindow(widget_->monitor());
             if (!keyboardPage_ && window && e.wheel.windowID == SDL_GetWindowID(window)) {
-                widget_->wheel(e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y);
+                widget_->wheel(e.wheel.y);
             }
             return true;
         }
@@ -840,6 +876,11 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
 
     ImGui::SetCurrentContext(context_);
 
+    // The mouse is ImGui's here (mapped buttons included, as before); an unmapped X1 goes back
+    if (mouseDown && e.button.button == SDL_BUTTON_X1 && !mappedMouse) {
+        if (!(screen_ && screen_->escape()) && !view_.cancelConfirm()) requestBack();
+        return true;
+    }
     // Escape goes back, unless it's being used to leave a text field
     if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE && !e.key.repeat && !ImGui::GetIO().WantTextInput) {
         // Escape is usually the Back control too: this press is dealt with here, not again in navigate()
@@ -858,6 +899,7 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
     // Not a mouse click: the mouse is ImGui's there, and a control mapped to
     // a mouse button would turn every click into a press. (Releases still
     // go through, so a button held when the screen opened doesn't stick.)
+    if (e.type == SDL_MOUSEBUTTONUP) return false;
     return e.type == SDL_MOUSEBUTTONDOWN || !(screen_ && screen_->wantsControls());
 }
 
@@ -1162,6 +1204,8 @@ void ManagerUI::handleResult(const Forms::Model::Result& result)
     // Press it now: the next input becomes a token for result.capture
     if (open_ && result.ok && !result.capture.empty()) {
         float now = static_cast<float>(SDL_GetTicks()) / 1000.0f;
+        if (pointerClickInProgress_ || (context_ && ImGui::GetCurrentContext() == context_ && ImGui::IsMouseReleased(0)))
+            pointerClicks_.guard(SDL_GetTicks());
         captureEvents_.start();   // sticks held now must come back first
         capture_.start(now);
         captureBind_ = result.capture;
@@ -1366,11 +1410,13 @@ void ManagerUI::drawWindow()
     bool backClicked = false;
     if (shown) {
         ImGui::PushID("form_back");
-        ImGui::PushItemFlag(ImGuiItemFlags_NoNavDefaultFocus, true);
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
         backClicked = ImGui::Button(nav_.depth() <= 1 ? "Close" : "Back");
         ImGui::PopItemFlag();
         ImGui::PopID();
+        bool armed = view_.confirmationArmed();
         view_.draw(*shown, model_);
+        if (!armed && view_.confirmationArmed() && ImGui::IsMouseReleased(0)) pointerClicks_.guard(SDL_GetTicks());
     }
     else {
         ImGui::TextWrapped("This form couldn't be loaded. Check the log for details.");
@@ -1410,6 +1456,8 @@ void ManagerUI::drawWindow()
     }
 
     ImGui::End();
+
+    if (ImGui::IsMouseReleased(0) && keepOpen && !goBack && !backClicked) leave_.reset();
 
     // Navigating replaces the form being drawn, so only once the window is done
     if (!keepOpen) {

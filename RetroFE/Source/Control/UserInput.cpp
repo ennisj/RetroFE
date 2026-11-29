@@ -21,6 +21,7 @@
 #include "../Utility/Utils.h"
 #include "ControllerHandlers.h"
 #include "InputToken.h"
+#include "../Manager/MouseInput.h"
 #include "JoyAxisHandler.h"
 #include "JoyButtonHandler.h"
 #include "JoyHatHandler.h"
@@ -436,4 +437,12 @@ void UserInput::updateKeystate( )
             currentKeyState_[keyHandlers_[i].second] |= h->pressed( );
         }
     }
+}
+
+bool UserInput::mouseButtonMapped(Uint8 button) const
+{
+    return Manager::mouseButtonMapped(button, keyHandlers_, [](const auto& entry) -> unsigned {
+        const auto* mouse = dynamic_cast<const MouseButtonHandler*>(entry.first);
+        return mouse ? mouse->button() : 0;
+    });
 }

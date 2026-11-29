@@ -1005,6 +1005,11 @@ std::pair<float, float> FormWidget::windowToLayout(float x, float y, int width, 
                                  page.getLayoutHeightByMonitor(baseViewInfo.Monitor), SDL::getRotation(baseViewInfo.Monitor));
 }
 
+bool FormWidget::clickIsBack(float x, float y) const
+{
+    return !editing_ && !pickerField_ && Forms::hitTest(hits_, x, y) == -2;
+}
+
 bool FormWidget::click(float x, float y)
 {
     if (editing_) return true;

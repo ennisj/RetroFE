@@ -14,6 +14,7 @@
  * along with RetroFE.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "TestSupport.h"
+#include "../Source/Manager/MouseInput.h"
 #include "../Source/Utility/MousePolicy.h"
 #include "../Source/Forms/Form.h"
 #include "../Source/Manager/ManagerModel.h"
@@ -22,6 +23,25 @@
 using namespace Test;
 
 static Test::Suite mousePolicySuite("mouse-policy", [] {
+    run("mapped mouse buttons use active bindings", [] {
+        const std::vector<unsigned> bindings{ 0, 1, 4 };
+        auto buttonOf = [](unsigned button) { return button; };
+        check(Manager::mouseButtonMapped(1, bindings, buttonOf), "mapped left");
+        check(Manager::mouseButtonMapped(4, bindings, buttonOf), "mapped X1");
+        check(!Manager::mouseButtonMapped(3, bindings, buttonOf), "unmapped right");
+    });
+    run("pointer double clicks and transition delay", [] {
+        Manager::PointerClicks clicks;
+        check(clicks.accepts(1, 0), "first click");
+        check(!clicks.accepts(2, 400), "double click ignored");
+        clicks.guard(1000);
+        check(!clicks.accepts(1, 1299), "transition guard");
+        check(clicks.accepts(1, 1300), "delay elapsed");
+        clicks.guard(0xfffffff0u);
+        check(clicks.accepts(1, 284), "tick wrap");
+        clicks.reset();
+        check(clicks.accepts(1, 1), "reset");
+    });
     run("pointer grab truth table", [] {
         for (bool fullscreen : { false, true }) {
             for (bool capture : { false, true }) {

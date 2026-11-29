@@ -16,6 +16,7 @@
 #pragma once
 
 #include "AfterReload.h"
+#include "MouseInput.h"
 #include "HubProgress.h"
 #include "FormView.h"
 #include "Browser/MouseUse.h"
@@ -43,6 +44,7 @@
 
 class CollectionInfo;
 class Configuration;
+class UserInput;
 class FontCache;
 class Page;
 struct ImGuiContext;
@@ -62,7 +64,7 @@ struct ImGuiContext;
 class ManagerUI
 {
 public:
-    explicit ManagerUI(Configuration& config);
+    explicit ManagerUI(Configuration& config, UserInput& input);
     ~ManagerUI();
 
     bool initialize(SDL_Window* window, SDL_Renderer* renderer, FontCache* fontCache);
@@ -257,6 +259,9 @@ private:
     // The file browser's "Browse with Windows...", opened from update()
     std::optional<Manager::Services::SystemPick> systemPick_;
     Browser::MouseUse mouseUse_;
+    UserInput& input_;
+    Manager::PointerClicks pointerClicks_;
+    bool pointerClickInProgress_ = false;
     struct BrowserOpening
     {
         std::mutex mutex;
