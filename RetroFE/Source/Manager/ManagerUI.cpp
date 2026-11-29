@@ -585,6 +585,20 @@ void ManagerUI::syncKeyboard()
     }
 }
 
+void ManagerUI::handleKeyboardResult(KeyboardWidget::Result result)
+{
+    if (result == KeyboardWidget::Result::LineUp || result == KeyboardWidget::Result::LineDown) {
+        widget_->moveEditLine(result == KeyboardWidget::Result::LineUp ? -1 : 1);
+    }
+    else if (result != KeyboardWidget::Result::None) {
+        widget_->finishEditing(result == KeyboardWidget::Result::Done);
+        syncKeyboard();
+    }
+    else {
+        widget_->sendLiveText();
+    }
+}
+
 bool ManagerUI::openKeyboard()
 {
     std::string layoutName;
@@ -774,7 +788,9 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
     // pointer clicks on layout pages and in the ImGui form fallback, and every press during a
     // capture. Mapped buttons on layout pages are controls (never dropped), and an ImGui screen
     // such as the theme editor owns its mouse, double clicks included.
-    const bool pointerFiltered = capture_.active() || (page_ ? !mappedMouse : !screen_);
+    // On the on-screen keyboard a quick second click is a second key press ("ll"); clicks
+    // outside it are checked where they are handled.
+    const bool pointerFiltered = capture_.active() || (page_ ? !mappedMouse && !keyboardPage_ : !screen_);
     if (open_ && mouseDown && pointerFiltered && !pointerClicks_.accepts(e.button.clicks, SDL_GetTicks())) return true;
     if (open_ && page_) {
         bool hide = false;
@@ -832,8 +848,37 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
         // Mapped buttons remain RetroFE controls.
         if (e.type == SDL_MOUSEBUTTONDOWN) {
             if (mappedMouse) return false;
-            SDL_Window* window = SDL::getWindow(widget_->monitor());
-            if (!keyboardPage_ && window && e.button.windowID == SDL_GetWindowID(window)) {
+            SDL_Window* window = SDL::getWindow(keyboard_ ? keyboard_->monitor() : widget_->monitor());
+            if (keyboardPage_ && window && e.button.windowID == SDL_GetWindowID(window)) {
+                if (e.button.button == SDL_BUTTON_X1) {
+                    widget_->navigate(FormWidget::Nav::Back);
+                    syncKeyboard();
+                } else if (e.button.button == SDL_BUTTON_LEFT) {
+                    int width, height;
+                    SDL_GetWindowSize(window, &width, &height);
+                    auto point = keyboard_->windowToLayout(static_cast<float>(e.button.x), static_cast<float>(e.button.y), width, height);
+                    if (keyboard_->contains(point.first, point.second)) {
+                        leave_.reset();
+                        if (keyboard_->click(point.first, point.second)) handleKeyboardResult(keyboard_->clickResult());
+                    } else {
+                        if (!pointerClicks_.accepts(e.button.clicks, SDL_GetTicks())) return true;
+                        auto formPoint = widget_->windowToLayout(static_cast<float>(e.button.x), static_cast<float>(e.button.y), width, height);
+                        if (!widget_->clickIsBack(formPoint.first, formPoint.second)) leave_.reset();
+                        bool armed = widget_->confirmationArmed();
+                        const Forms::Field* editedField = widget_->editingField();
+                        pointerClickInProgress_ = true;
+                        if (!widget_->click(formPoint.first, formPoint.second)) requestBack();
+                        if (widget_) handleWidgetResults();
+                        if (widget_ && widget_->isEditing() && widget_->editingField() != editedField) {
+                            closeKeyboard();
+                            wasEditing_ = false;
+                        }
+                        syncKeyboard();
+                        pointerClickInProgress_ = false;
+                        if (widget_ && !armed && widget_->confirmationArmed()) pointerClicks_.guard(SDL_GetTicks());
+                    }
+                }
+            } else if (!keyboardPage_ && window && e.button.windowID == SDL_GetWindowID(window)) {
                 if (e.button.button == SDL_BUTTON_X1) {
                     if (!widget_->navigate(FormWidget::Nav::Back)) requestBack();
                 } else if (e.button.button == SDL_BUTTON_LEFT) {
@@ -988,18 +1033,7 @@ void ManagerUI::navigate(const Controls& held, float now)
             continue;
         }
         if (keyboard_) {
-            KeyboardWidget::Result result = keyboard_->navigate(nav);
-            if (result == KeyboardWidget::Result::LineUp || result == KeyboardWidget::Result::LineDown) {
-                // A line as the field draws it, which only the field knows
-                widget_->moveEditLine(result == KeyboardWidget::Result::LineUp ? -1 : 1);
-            }
-            else if (result != KeyboardWidget::Result::None) {
-                widget_->finishEditing(result == KeyboardWidget::Result::Done);
-                syncKeyboard();
-            }
-            else {
-                widget_->sendLiveText();   // a key was pressed
-            }
+            handleKeyboardResult(keyboard_->navigate(nav));
             continue;
         }
         // Back after a warning about leaving leaves; anything else and it warns again

@@ -15,6 +15,7 @@
  */
 #include "KeyboardWidget.h"
 #include "Image.h"
+#include "../../SDL.h"
 #include <algorithm>
 #include <cstddef>
 
@@ -67,6 +68,28 @@ KeyboardWidget::Result KeyboardWidget::navigate(FormWidget::Nav nav)
     return keys_.navigate(k, *text_);
 }
 
+bool KeyboardWidget::click(float x, float y)
+{
+    clickResult_ = Result::None;
+    if (!text_ || !keys_.focusTarget(Forms::hitTest(hits_, x, y))) return false;
+    clickResult_ = navigate(FormWidget::Nav::Select);
+    return true;
+}
+
+bool KeyboardWidget::contains(float x, float y) const
+{
+    return x >= panel_.x && y >= panel_.y && x < panel_.x + panel_.width && y < panel_.y + panel_.height;
+}
+
+std::pair<float, float> KeyboardWidget::windowToLayout(float x, float y, int width, int height) const
+{
+    return Forms::windowToLayout(x, y, width, height, page.getLayoutWidthByMonitor(baseViewInfo.Monitor),
+                                 page.getLayoutHeightByMonitor(baseViewInfo.Monitor), SDL::getRotation(baseViewInfo.Monitor),
+                                 SDL::isMirrored(baseViewInfo.Monitor),
+                                 SDL::isFullscreen(baseViewInfo.Monitor) ? (SDL::getDisplayWidth(baseViewInfo.Monitor) - width) / 2 : 0,
+                                 SDL::isFullscreen(baseViewInfo.Monitor) ? (SDL::getDisplayHeight(baseViewInfo.Monitor) - height) / 2 : 0);
+}
+
 void KeyboardWidget::allocateGraphicsMemory()
 {
     Component::allocateGraphicsMemory();
@@ -101,6 +124,8 @@ float KeyboardWidget::fontSize() const
 void KeyboardWidget::draw()
 {
     Component::draw();
+    hits_.clear();
+    panel_ = {0, 0, 0, 0, 0};
     if (!text_ || !painter_.hasFont() || baseViewInfo.Alpha <= 0.0f) {
         return;
     }
@@ -115,6 +140,8 @@ void KeyboardWidget::draw()
     const float top = baseViewInfo.YRelativeToOrigin() + padding;
     const float width = (baseViewInfo.Width > 0 ? baseViewInfo.Width : layoutWidth - baseViewInfo.X) - padding * 2.0f;
     const float height = (baseViewInfo.Height > 0 ? baseViewInfo.Height : layoutHeight - baseViewInfo.Y) - padding * 2.0f;
+
+    panel_ = {left - padding, top - padding, width + padding * 2.0f, height + padding * 2.0f, 0};
 
     // The field's name, then what's been typed: the line the cursor is on, up
     // to the cursor ("_") and as much after it as fits
@@ -151,7 +178,7 @@ void KeyboardWidget::draw()
     const auto& rows = keys_.rows();
     const float spacing = style_.keySpacing > 0 ? style_.keySpacing : size * 0.25f;
     const float gridHeight = top + height - y - hintsHeight;
-    const float keyHeight = (gridHeight - spacing * (rows.size() - 1)) / rows.size();
+    hits_ = keys_.layout(left, y, width, gridHeight, spacing);
 
     auto drawBox = [&](float x, float boxY, float w, float h, bool focused, bool active) {
         Image* image = focused && focusKeyImage_ ? focusKeyImage_.get() : (!focused && keyImage_ ? keyImage_.get() : nullptr);
@@ -174,23 +201,15 @@ void KeyboardWidget::draw()
         }
     };
 
+    size_t hit = 0;
     for (size_t r = 0; r < rows.size(); r++) {
-        int units = 0;
-        for (const Key& key : rows[r]) {
-            units += key.units;
-        }
-        const float unitWidth = (width - spacing * (units - 1)) / units;
-        float x = left;
-        float keyY = y + r * (keyHeight + spacing);
         for (size_t c = 0; c < rows[r].size(); c++) {
             const Key& key = rows[r][c];
-            float keyWidth = key.units * unitWidth + (key.units - 1) * spacing;
+            const auto& rect = hits_[hit++];
             bool focused = static_cast<int>(r) == keys_.row() && static_cast<int>(c) == keys_.column();
-            drawBox(x, keyY, keyWidth, keyHeight, focused, key.action == Action::Shift && keys_.shift());
-
+            drawBox(rect.x, rect.y, rect.width, rect.height, focused, key.action == Action::Shift && keys_.shift());
             float labelWidth = painter_.textWidth(key.label, size);
-            painter_.text(key.label, x + (keyWidth - labelWidth) / 2.0f, keyY + (keyHeight - size) / 2.0f, keyWidth, size, focused, 1.0f);
-            x += keyWidth + spacing;
+            painter_.text(key.label, rect.x + (rect.width - labelWidth) / 2.0f, rect.y + (rect.height - size) / 2.0f, rect.width, size, focused, 1.0f);
         }
     }
 

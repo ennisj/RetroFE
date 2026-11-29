@@ -57,7 +57,7 @@ back the default** returns a setting to RetroFE's built-in default. Where a
 screen writes is a **Saved in** row with the file or folder. Changes RetroFE
 has to load show "after it reloads, when you close Manage".
 
-**Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel scrolls three rows per notch (or scrolls the open dropdown); focus follows only when it would leave view. The form’s pinned Back button, the side Back button, or the Back hint returns. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks.
+**Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel scrolls three rows per notch (or scrolls the open dropdown); focus follows only when it would leave view. The form’s pinned Back button, the side Back button, or the Back hint returns. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks. On-screen keyboard keys can be clicked or tapped; clicking or tapping outside the keyboard finishes typing.
 
 **Settings** starts with **Controls** (see [Controls](#controls)), then
 Display (Fullscreen; **Monitor**, which sets `screenNum0` with a numbered display
@@ -882,7 +882,7 @@ ImGui instead, for example while developing.
 
 Editing a text, number or path field shows an on-screen keyboard, so you can
 type with a gamepad or arcade controls: the directions move between keys,
-Select presses one, Back cancels. Shift switches to capitals and symbols, and
+Select presses one, Back cancels. Click or tap keys to type; a click or tap outside the keyboard finishes typing. Shift switches to capitals and symbols, and
 number fields get a number pad. A one-line field has a row for paths and
 addresses: `.` `/` `\` `:` `-` `_` (whatever Shift says) and the cursor keys
 `<-`, `->`, **Home** and **End**, so the middle of a long value (a launcher's

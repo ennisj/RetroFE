@@ -191,6 +191,7 @@ private:
     void destroyPage();
     void handleWidgetResults();
     void syncKeyboard();
+    void handleKeyboardResult(KeyboardWidget::Result result);
     void readToggleKey();   // controls.manager
     // Press it now: feeds an event to the capture (false: RetroFE's input still sees it)
     bool captureEvent(const SDL_Event& e);

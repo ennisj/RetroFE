@@ -754,8 +754,11 @@ and dropdown met the requests.
   which already follows the OS's natural-scrolling setting. Focus moves only if it would leave view.
 - **Mouse input resets "leave again to discard"**, as keys do.
 - **Add games progress is by bytes**; it was by files and ran one file ahead.
-- **Not changed:** Page Up/Down still don't repeat when held; the on-screen keyboard's keys still
-  can't be clicked (an edit started by a click can now be finished by clicking elsewhere).
+- **The on-screen keyboard takes clicks and taps** (45d): it opens for every edit by default, and
+  while it was up every click was ignored, so a mouse or touch user who clicked a text field was
+  stuck. A click on a key presses it (quick repeats included, for "ll"); a click outside finishes
+  the typing and acts on the form; the side button cancels the edit.
+- **Not changed:** Page Up/Down still don't repeat when held.
 
 ### M54. Round 44: the RetroArch cores screen — Decided (2026-11-28)
 Your notes after using it.

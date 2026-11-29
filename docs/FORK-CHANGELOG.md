@@ -14,6 +14,7 @@ Choices in M55 of [DECISIONS.md](DECISIONS.md).
   those controls again on layout-drawn screens. Double clicks are ignored.
 - A disabled setting or button no longer acts on a click and then Select.
 - Clicking elsewhere while typing finishes the typing and acts on the click.
+  The on-screen keyboard's keys can be clicked or tapped.
 - "< Back" stays at the top while long lists scroll. The wheel scrolls the
   list three rows a notch, in the direction the OS sets.
 - The mouse's side button goes back on ImGui screens too, and their Back

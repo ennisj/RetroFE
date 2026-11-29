@@ -125,6 +125,40 @@ namespace Forms
             return shift_ ? upper : lower;
         }
 
+        std::vector<HitRect> layout(float left, float top, float width, float height, float spacing) const
+        {
+            std::vector<HitRect> hits;
+            const Rows& all = rows();
+            const float keyHeight = (height - spacing * (all.size() - 1)) / all.size();
+            int target = 0;
+            for (size_t r = 0; r < all.size(); ++r) {
+                const int units = unitsOf(all[r]);
+                const float unitWidth = (width - spacing * (units - 1)) / units;
+                float x = left;
+                for (const Key& key : all[r]) {
+                    const float keyWidth = key.units * unitWidth + (key.units - 1) * spacing;
+                    hits.push_back({x, top + r * (keyHeight + spacing), keyWidth, keyHeight, target++});
+                    x += keyWidth + spacing;
+                }
+            }
+            return hits;
+        }
+
+        bool focusTarget(int target)
+        {
+            if (target < 0) return false;
+            const Rows& all = rows();
+            for (size_t r = 0; r < all.size(); ++r) {
+                if (target < static_cast<int>(all[r].size())) {
+                    row_ = static_cast<int>(r);
+                    column_ = target;
+                    return true;
+                }
+                target -= static_cast<int>(all[r].size());
+            }
+            return false;
+        }
+
         void clampFocus()
         {
             const Rows& all = rows();
