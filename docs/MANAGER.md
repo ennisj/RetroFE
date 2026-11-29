@@ -795,6 +795,7 @@ The page places the form with a `<form>` element:
 | `focusBackgroundColor`, `focusBackgroundAlpha` | Highlight behind the focused row |
 | `focusImage` | Image drawn behind the focused row instead, relative to the page's folder |
 | `backgroundColor`, `backgroundAlpha` | Panel behind the form |
+| `pickerBackgroundColor`, `pickerBackgroundAlpha` | Choice picker panel color and opacity (default color: form background if its alpha is at least 0.9, otherwise `101820`; default alpha: 0.96) |
 | `noteAlpha` | Opacity of help text and notes (default 0.55) |
 | `disabledAlpha` | Opacity of fields that can't be changed right now (default 0.35) |
 | `onText`, `offText` | How switches read (default `On` / `Off`) |

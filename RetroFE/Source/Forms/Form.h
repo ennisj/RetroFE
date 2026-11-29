@@ -16,6 +16,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <functional>
 #include <map>
 #include <memory>
@@ -46,6 +48,10 @@
 // returns. The form's bindings read them as param:<name>.
 namespace Forms
 {
+    struct PickerBackground { std::uint32_t color; float alpha; };
+    PickerBackground pickerBackground(std::uint32_t formColor, float formAlpha,
+                                      std::optional<std::uint32_t> color = {}, std::optional<float> alpha = {});
+
     struct HitRect { float x, y, width, height; int target; };
     int hitTest(const std::vector<HitRect>& rectangles, float x, float y);
     std::pair<float, float> windowToLayout(float x, float y, float windowWidth, float windowHeight,

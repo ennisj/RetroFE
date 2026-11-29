@@ -662,6 +662,12 @@ FocusMove moveFocus(const std::vector<bool>& focusable, int current, bool inBar,
     return move;
 }
 
+PickerBackground pickerBackground(std::uint32_t formColor, float formAlpha,
+                                  std::optional<std::uint32_t> color, std::optional<float> alpha)
+{
+    return {color.value_or(formAlpha >= 0.9f ? formColor : 0x101820), alpha.value_or(0.96f)};
+}
+
 PickerGeometry pickerGeometry(float top, float available, float rowHeight, int count)
 {
     if (rowHeight <= 0 || count <= 0) return {top, 0, 0};

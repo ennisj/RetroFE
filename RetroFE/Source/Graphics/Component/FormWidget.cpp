@@ -2170,8 +2170,15 @@ void FormWidget::draw()
         pickerTop_ = Forms::pickerScroll(pickerSelection_, pickerTop_, static_cast<int>(pickerOptions_.size()), pickerVisible_);
         float panelHeight = geometry.height;
         float panelTop = geometry.top;
-        SDL_Color background{static_cast<Uint8>(baseViewInfo.BackgroundRed * 255), static_cast<Uint8>(baseViewInfo.BackgroundGreen * 255), static_cast<Uint8>(baseViewInfo.BackgroundBlue * 255), 255};
-        painter_.rect(left - padding / 2, panelTop, width + padding, panelHeight, background, baseViewInfo.BackgroundAlpha);
+        float panelLeft = left - padding / 2.0f;
+        float panelWidth = width + padding;
+        painter_.rect(panelLeft, panelTop, panelWidth, panelHeight, style_.pickerBackground, style_.pickerBackgroundAlpha);
+        SDL_Color frame = style_.separatorAlpha > 0.0f ? style_.separator : style_.pickerFrame;
+        float frameAlpha = style_.separatorAlpha > 0.0f ? style_.separatorAlpha : 0.25f;
+        painter_.rect(panelLeft, panelTop, panelWidth, line, frame, frameAlpha);
+        painter_.rect(panelLeft, panelTop + panelHeight - line, panelWidth, line, frame, frameAlpha);
+        painter_.rect(panelLeft, panelTop, line, panelHeight, frame, frameAlpha);
+        painter_.rect(panelLeft + panelWidth - line, panelTop, line, panelHeight, frame, frameAlpha);
         hits_.clear();
         for (int i = 0; i < pickerVisible_; ++i) {
             int index = pickerTop_ + i;
