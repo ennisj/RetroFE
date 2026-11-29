@@ -156,6 +156,7 @@ void FormWidget::setFont(FontRole role, FontManager* font)
 {
     switch (role) {
     case FontRole::Detail:  detailFont_ = font; break;
+    case FontRole::Back:    backFont_ = font; break;
     case FontRole::Header:  headerFont_ = font; break;
     case FontRole::Status:  statusFont_ = font; break;
     case FontRole::Info:    infoFont_ = font; break;
@@ -601,11 +602,11 @@ void FormWidget::buildRows()
     std::string titleText = Forms::title(*form_, *model_);
     titleStatus_ = style_.titleStatus.empty() ? "" : model_->get(style_.titleStatus);
     titleSeverity_ = titleStatus_.empty() ? Forms::Severity::None : model_->severity(style_.titleStatus);
-    if (style_.showTitle && (!titleText.empty() || !titleStatus_.empty())) {
+    if (style_.showBackButton || (style_.showTitle && (!titleText.empty() || !titleStatus_.empty()))) {
         Row title;
         title.kind = RowKind::Title;
-        title.text = titleText;
-        if (!style_.titleDetail.empty()) {
+        title.text = style_.showTitle ? titleText : "";
+        if (style_.showTitle && !style_.titleDetail.empty()) {
             title.detail = model_->get(style_.titleDetail);   // e.g. changes waiting for a reload
         }
         rows_.push_back(title);
@@ -748,6 +749,18 @@ void FormWidget::resolveFocus(int previousFocus, int previousBar)
 
     if (initial) wantedFocus_.clear();
 
+    if (mouseDisabledFocus_ && focusedField_) {
+        if (previousBar >= 0) {
+            for (size_t i = 0; i < bar_.size(); ++i) if (bar_[i].field == focusedField_) {
+                focus_ = -1; barFocus_ = static_cast<int>(i); return;
+            }
+        } else {
+            for (size_t i = 0; i < rows_.size(); ++i) if (rows_[i].kind == RowKind::Field && rows_[i].field == focusedField_) {
+                focus_ = static_cast<int>(i); barFocus_ = -1; return;
+            }
+        }
+        mouseDisabledFocus_ = false;
+    }
     // The focused button is in the bar
     focus_ = -1;
     barFocus_ = -1;
@@ -973,6 +986,45 @@ void FormWidget::jumpLetter(int direction)
     focusedItem_ = rows_[target].item;
 }
 
+std::pair<float, float> FormWidget::windowToLayout(float x, float y, int width, int height) const
+{
+    return Forms::windowToLayout(x, y, width, height, page.getLayoutWidthByMonitor(baseViewInfo.Monitor),
+                                 page.getLayoutHeightByMonitor(baseViewInfo.Monitor), SDL::getRotation(baseViewInfo.Monitor));
+}
+
+bool FormWidget::click(float x, float y)
+{
+    if (editing_) return true;
+    int hit = Forms::hitTest(hits_, x, y);
+    if (hit == -1) {
+        if (confirm_.armed()) { confirm_.cancel(); stale_ = true; }
+        return true;
+    }
+    if (hit == -2) return navigate(Nav::Back);
+    mouseDisabledFocus_ = false;
+    if (hit >= 1000000) {
+        int index = hit - 1000000;
+        if (index >= static_cast<int>(bar_.size())) return true;
+        if (barFocus_ != index) confirm_.cancel();
+        focusBar(index);
+        focusGuarded_ = false;
+        if (!bar_[index].enabled || !bar_[index].problem.empty()) { mouseDisabledFocus_ = true; navigated_ = true; wantedFocus_.clear(); stale_ = true; return true; }
+    } else {
+        if (hit >= static_cast<int>(rows_.size())) return true;
+        if (focus_ != hit) confirm_.cancel();
+        focusRow(hit);
+        focusGuarded_ = false;
+        if (!rows_[hit].enabled || !rows_[hit].problem.empty()) { mouseDisabledFocus_ = true; navigated_ = true; wantedFocus_.clear(); stale_ = true; return true; }
+    }
+    return navigate(Nav::Select);
+}
+
+void FormWidget::wheel(int notches)
+{
+    while (notches > 0) { navigate(Nav::Up); --notches; }
+    while (notches < 0) { navigate(Nav::Down); ++notches; }
+}
+
 bool FormWidget::navigate(Nav nav)
 {
     if (!form_ || !model_) {
@@ -989,6 +1041,7 @@ bool FormWidget::navigate(Nav nav)
     if (stale_ || rows_.empty()) {
         buildRows();
     }
+    mouseDisabledFocus_ = false;
     navigated_ = true;
     stale_ = true;   // whatever happens next shows on the next draw
     wantedFocus_.clear();   // the user is moving on: an action's focus request is dropped
@@ -1376,7 +1429,7 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
     std::vector<HintPart> parts;
     auto add = [&](const std::string& text, FontManager* font = nullptr, int priority = 2) {
         if (!text.empty()) {
-            parts.push_back(HintPart{ text, font, priority });
+            parts.push_back(HintPart{ text, font, false, priority });
         }
     };
     if (editing_) {
@@ -1452,6 +1505,7 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
         hasInformation = true;
     }
     add(backCloses_ ? "Back: close" : "Back: return", nullptr, 3);
+    parts.back().back = true;
     if (!helpPanel_ && field && field->type == FieldType::Link) {
         add(field->help, nullptr, -1);
     }
@@ -1667,6 +1721,7 @@ void FormWidget::drawBar(float barTop, float left, float width, float padding)
         float x = left + slot.x;
         float boxY = y + slot.line * row + row * 0.08f;
         float boxH = row * 0.84f;
+        hits_.push_back({x, boxY, slot.width, boxH, 1000000 + static_cast<int>(i)});
         bool focused = static_cast<int>(i) == barFocus_;
         if (focused) {
             if (focusImage_) {
@@ -1701,6 +1756,7 @@ void FormWidget::drawBar(float barTop, float left, float width, float padding)
 void FormWidget::draw()
 {
     Component::draw();
+    hits_.clear();
     justFinishedEditing_ = false;
     if (!form_ || !model_ || !painter_.hasFont() || baseViewInfo.Alpha <= 0.0f) {
         return;
@@ -1804,6 +1860,11 @@ void FormWidget::draw()
         if (!inView && !partlyAbove) {
             continue;
         }
+        if (inView && (r.focusable || (r.kind == RowKind::Field && r.field && isInteractive(r.field->type)))) hits_.push_back({left - padding / 2.0f, y, width + padding, row, static_cast<int>(i)});
+        if (inView && r.kind == RowKind::TextLine && r.field) {
+            int fieldRow = rowOf(r.field, "");
+            if (fieldRow >= 0) hits_.push_back({left - padding / 2.0f, y, width + padding, row, fieldRow});
+        }
         bool focused = static_cast<int>(i) == focus_;
         bool confirming = focused && armed && r.field == armed;
         float textY = y + textOffset;
@@ -1822,8 +1883,19 @@ void FormWidget::draw()
 
         switch (r.kind) {
         case RowKind::Title: {
-            std::string detail = r.detail.empty() ? titleStatus_ : r.detail;
-            if (painter_.textWidth(r.text, size * 1.3f) + painter_.textWidth(detail, size * noteScale) + gap > width) {
+            const bool showBack = style_.showBackButton && !editing_;
+            const std::string& backText = backCloses_ ? style_.closeText : style_.backText;
+            const float backSize = size;
+            const float backWidth = showBack ? std::min(width, painter_.textWidthWith(backFont_, backText, backSize)) : 0.0f;
+            const float offset = showBack ? std::min(width, backWidth + gap) : 0.0f;
+            if (showBack && backWidth > 0.0f) {
+                painter_.textWith(backFont_, backText, left, y + (row - backSize) / 2.0f, backWidth, backSize, style_.headerAlpha);
+                hits_.push_back({left, y, backWidth, row, -2});
+            }
+            const float titleLeft = left + offset;
+            const float available = width - offset;
+            std::string detail = style_.showTitle ? (r.detail.empty() ? titleStatus_ : r.detail) : "";
+            if (painter_.textWidth(r.text, size * 1.3f) + painter_.textWidth(detail, size * noteScale) + gap > available) {
                 const std::string suffix = " changes apply when you close Manage";
                 size_t at = detail.find(suffix);
                 if (at != std::string::npos) detail.replace(at, suffix.size(), " changes waiting");
@@ -1831,17 +1903,17 @@ void FormWidget::draw()
             }
             FontManager* titleFont = severityFont(titleSeverity_, infoFont_);
             const float titleSize = size * 1.3f;
-            float titleWidth = width;
+            float titleWidth = available;
             if (!detail.empty()) {
                 // The title's detail on the right, smaller, as much as the title leaves
                 const float detailSize = size * noteScale;
                 float detailNeeds = painter_.textWidthWith(titleFont, detail, detailSize);
-                Forms::RowSplit split = Forms::splitRow(painter_.textWidth(r.text, titleSize), detailNeeds, width, gap, 0.6f);
+                Forms::RowSplit split = Forms::splitRow(painter_.textWidth(r.text, titleSize), detailNeeds, available, gap, 0.6f);
                 painter_.textWith(titleFont, detail, left + width - std::min(detailNeeds, split.detail),
                                   y + (row - detailSize) / 2.0f, split.detail, detailSize, 1.0f);
                 titleWidth = split.label;
             }
-            painter_.text(r.text, left, y + (row - titleSize) / 2.0f, titleWidth, titleSize, false, 1.0f);
+            painter_.text(r.text, titleLeft, y + (row - titleSize) / 2.0f, titleWidth, titleSize, false, 1.0f);
             break;
         }
         case RowKind::Header: {
@@ -2059,6 +2131,8 @@ void FormWidget::draw()
                 break;
             }
             float alpha = part.font ? 1.0f : style_.noteAlpha;
+            if (part.back)
+                hits_.push_back({x, hintY, std::min(room, widths[index]), hintSize, -2});
             painter_.textWith(part.font, part.text, x, hintY, room, hintSize, alpha);
             x += painter_.textWidthWith(part.font, part.text, hintSize) + spacing;
         }

@@ -14,8 +14,12 @@ key Down
 key Return
 wait 1
 shot hub-second-item
-key Escape
+# A mouse click on the "< Back" button at the left of the title row returns to the hub
+# (Aeon Nox: the title row's middle is about 15% down; the button starts at the form's left)
+click 0.06 0.147
 wait 1
+shot after-back-click
+expect-differs hub-second-item 0.03 0.08 0.64 0.95
 # Back on the hub closes Manage, leaving the built-in empty page
 key Escape
 wait 2

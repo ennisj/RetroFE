@@ -732,6 +732,26 @@ int barTarget(const std::vector<bool>& ready)
     return first >= 0 ? first : 0;
 }
 
+int hitTest(const std::vector<HitRect>& rectangles, float x, float y)
+{
+    for (const auto& rect : rectangles) {
+        if (x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height)
+            return rect.target;
+    }
+    return -1;
+}
+
+std::pair<float, float> windowToLayout(float x, float y, float ww, float wh, float lw, float lh, int rotation)
+{
+    if (ww <= 0 || wh <= 0 || lw <= 0 || lh <= 0) return {-1, -1};
+    switch ((rotation % 4 + 4) % 4) {
+    case 1: return {y * lw / wh, (ww - x) * lh / ww};
+    case 2: return {(ww - x) * lw / ww, (wh - y) * lh / wh};
+    case 3: return {(wh - y) * lw / wh, x * lh / ww};
+    default: return {x * lw / ww, y * lh / wh};
+    }
+}
+
 std::vector<BarSlot> layoutBar(const std::vector<float>& widths, float width, float gap)
 {
     std::vector<BarSlot> slots;

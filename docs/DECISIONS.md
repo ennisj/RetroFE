@@ -730,6 +730,23 @@ Made while building the design review (M22); the option not taken in brackets.
   thin characters drop out of small text on Home ("v deos", "Ted s"). It is
   probably the half-size window; check Home on the PC at full size.
 
+### M53. Round 43: the mouse in Manage — Decided (2026-11-28)
+Your request ("we badly need mouse support") and your design calls.
+- **Left click** on a row focuses it and acts as Select; on a bar button it presses it, and a
+  second click confirms one that asks first. A disabled row only takes focus, to show why.
+- **The wheel** moves focus a row per notch, like Up/Down.
+- **Hovering changes nothing**, so a stray mouse on a cabinet can't move focus.
+- **Right click does nothing:** kept free for context menus later (your call), not Back.
+- **Going back with a mouse:** a "< Back" button at the left of the title row ("< Close" on the
+  first screen, where Back closes Manage), your request; also the mouse's side back button and a
+  click on "Back: return" in the hints. The button is for the mouse and touch only: keys and
+  controllers never focus it. Layouts can hide it (`backButton="no"`) or change it (`backText`,
+  `closeText`, `backColor`). The ImGui screens get Back/Close buttons too.
+- **"<" rather than "‹":** layout fonts are drawn from an ASCII-only glyph atlas, so "‹" vanished.
+- **CI clicks for real:** the screenshot driver gained `click X Y`; the first-start script goes
+  back from Add a system by clicking "< Back", and checks the screen changed.
+- **Not tested by a click yet:** the wheel, touch, the side button, and a click on a bar button.
+
 ### M52. Round 42: confirmations wrap; progress bars — Decided (2026-11-28)
 Your notes from the first real download (RetroArch, Aeon Nox).
 - **A confirmation question has no "!"** and wraps above the button bar instead of ending in "...".
