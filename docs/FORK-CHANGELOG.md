@@ -22,11 +22,17 @@ Choices in M56 of [DECISIONS.md](DECISIONS.md).
 - Add a launcher: Emulator and Core rows pick from the download lists, with
   Add Custom Emulator / Add Custom Core for files you already have. Fixed the
   "hasn't been created yet" warning with Create greyed out.
-- Saved changes apply at once: RetroFE reloads and Manage comes back where
-  you were, waiting while anything unsaved or running would be cut short.
-  "Apply changes now" is gone.
+- Saved changes apply at once: a moment after you stop pressing things,
+  RetroFE reloads and Manage comes back where you were, with your searches
+  and the save's message. It waits while anything unsaved or running would
+  be cut short (and while the theme editor is open). "Apply changes now" is
+  gone.
+- Leaving a form you've started (Add a system, New menu, New theme, a file
+  chosen for a media slot, a folder chosen on Add games) now asks first, as
+  Add a launcher did.
 - Browse with Windows is first in the file browser; row text has a little
   space from the highlight; long hub labels aren't cut short.
+- Reviewed by Claude Fable before merging (your yes); its findings are fixed.
 
 ## Round 45 — fixes from the review of rounds 42–44 (2026-11-29)
 

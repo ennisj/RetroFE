@@ -775,7 +775,7 @@ Your UI notes 1–8 after testing round 45, and your answers to three questions.
   beside them (hub links) use the whole row instead of being cut at the label column.
 - **How it was built:** Codex did 46a and 46d; it quit early on 46b and 46c, which Claude Opus built
   in the worktree, tested in the worker.
-- **Fixes from the review of round 46 (46e):** the reload waits for 1.5 s without input of any kind
+- **Fixes from the review of round 46 (46e)** (Claude Fable 5.1, your yes; findings checked against the code first): the reload waits for 1.5 s without input of any kind
   (keys, pads, mouse, touch, typing), so quick repeated saves give one; it's also held by the theme
   or layout editor, an error message (until the next press or another screen), an open dropdown or
   an armed confirmation, and goes ahead by itself once that clears. "N changes waiting" shows only
