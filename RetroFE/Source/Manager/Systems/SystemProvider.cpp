@@ -30,6 +30,7 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <system_error>
 
 namespace fs = std::filesystem;
@@ -556,7 +557,11 @@ unsigned SystemProvider::generation() const
 
 Forms::Params SystemProvider::saveView() const
 {
+    std::string ids;
+    for (const auto& id : addLauncherIds_) { if (!ids.empty()) ids += "\n"; ids += id; }
     return {
+        { "addLauncherIds", ids },
+        { "addLauncherBaseline", addLauncherIndex_ || addLauncherBaseline_ ? "yes" : "no" },
         { "query", query_ },
         { "menu", menu_ },
         { "playlistQuery", playlistQuery_ }
@@ -565,6 +570,14 @@ Forms::Params SystemProvider::saveView() const
 
 void SystemProvider::restoreView(const Forms::Params& state)
 {
+    auto baseline = state.find("addLauncherBaseline");
+    addLauncherBaseline_ = baseline != state.end() && baseline->second == "yes";
+    auto ids = state.find("addLauncherIds");
+    if (ids != state.end()) {
+        std::istringstream stream(ids->second);
+        std::string id;
+        while (std::getline(stream, id)) addLauncherIds_.push_back(id);
+    }
     if (auto found = state.find("query"); found != state.end()) {
         query_ = found->second;
     }
@@ -721,12 +734,19 @@ std::string SystemProvider::leaving(const Screen& screen)
 
 bool SystemProvider::unsaved(const Screen& screen)
 {
+    if (isForm(screen, "-add")) {
+        for (const auto& value : addUserValues_) {
+            auto initial = addInitial_.find(value.first);
+            if (value.second != (initial == addInitial_.end() ? "" : initial->second)) return true;
+        }
+    }
     Buffer* buffer = bufferFor(screen);
     return buffer && buffer != &playlistName_ && buffer->edits.isDirty();
 }
 
 void SystemProvider::discard(const Screen& screen)
 {
+    if (isForm(screen, "-add")) { add_ = addInitial_; addUserValues_.clear(); addTyped_.clear(); }
     if (Buffer* buffer = bufferFor(screen)) {
         buffer->edits.reset();
     }
@@ -1609,6 +1629,7 @@ void SystemProvider::set(const std::string& key, const std::string& value, const
             }
         }
         add_[key] = value;
+        addUserValues_[key] = value;
         if (!videos_ && (key == "addName" || key == "addExtensions")) addTyped_[key] = true;
         if (!videos_ && (key == "addLauncher" || key == "addProgram")) suggestLauncher();
     }
@@ -1618,6 +1639,7 @@ void SystemProvider::setDefault(const std::string& key, const std::string& value
 {
     if (key.compare(0, 3, "add") == 0 && add_.find(key) == add_.end()) {
         add_[key] = value;
+        addInitial_[key] = value;
     }
 }
 
@@ -1958,7 +1980,7 @@ Forms::Model::Result SystemProvider::saveSettings(const Screen& screen)
     settings_.edits.commit();
     changed("settings of " + name);
     result.ok = true;
-    result.message = "Saved. RetroFE uses the new settings after it reloads, when you close Manage.";
+    result.message = "Saved. RetroFE uses the new settings after it reloads.";
     return result;
 }
 
@@ -2001,12 +2023,12 @@ Forms::Model::Result SystemProvider::saveLauncher(const Screen& screen)
     changed("playback of " + name);
     result.ok = true;
     if (here) {
-        result.message = "RetroFE plays " + name + "'s videos itself after it reloads, when you close Manage."
+        result.message = "RetroFE plays " + name + "'s videos itself after it reloads."
                        + std::string(launcher.empty() ? "" : " " + launcher + " is kept for when you choose the external player again.");
     }
     else {
         std::string player = launcher.empty() ? record(*idx, screen)->launcher.name : launcher;
-        result.message = name + "'s videos play with " + player + " after RetroFE reloads, when you close Manage." + note;
+        result.message = name + "'s videos play with " + player + " after RetroFE reloads." + note;
     }
     return result;
 }
@@ -2035,7 +2057,7 @@ Forms::Model::Result SystemProvider::saveInfo(const Screen& screen)
     info_.edits.commit();
     changed("info of " + name);
     result.ok = true;
-    result.message = "Saved in info.conf. RetroFE shows it after it reloads, when you close Manage.";
+    result.message = "Saved in info.conf. RetroFE shows it after it reloads.";
     if (movedList) {
         result.message += Forms::isTruthy(info_.edits.get("isVideo")) ? " It's listed under Videos now." : " It's listed under Systems now.";
     }
@@ -2151,7 +2173,7 @@ Forms::Model::Result SystemProvider::playlistAction(const std::string& action, c
             cycle.push_back(playlist);
             edit = services_.editor->setCollectionSetting(*idx, name, "cyclePlaylist", join(cycle, ","));
             if (edit.ok) {
-                edit.message = "Added " + playlist + " to " + name + "'s cyclePlaylist; RetroFE shows it after it reloads, when you close Manage"
+                edit.message = "Added " + playlist + " to " + name + "'s cyclePlaylist; RetroFE shows it after it reloads"
                              + (entries_.empty() ? ", once it has " + items_ + " in it." : ".");
             }
         }
@@ -2260,9 +2282,10 @@ void SystemProvider::syncAddLaunchers()
             added.push_back(def.id);
         }
     }
-    if (addLauncherIndex_ && added.size() == 1) add_["addLauncher"] = added.front();
+    if ((addLauncherIndex_ || addLauncherBaseline_) && added.size() == 1) add_["addLauncher"] = added.front();
     addLauncherIds_ = std::move(ids);
     addLauncherIndex_ = idx;
+    addLauncherBaseline_ = false;
 }
 
 void SystemProvider::suggestLauncher()
@@ -2505,6 +2528,7 @@ Forms::Model::Result SystemProvider::create()
     }
     changed("systems: " + name);
     addTyped_.clear();
+    addUserValues_.clear();
     suggestionIndex_.reset();
     for (const char* key : { "addName", "addFolder", "addProgram" }) {
         add_.erase(key);
@@ -2515,7 +2539,7 @@ Forms::Model::Result SystemProvider::create()
     result.replace = true;   // Back from the new system goes to the list, not the filled-in add form
     result.params = { { "id", name } };
     result.message = "Added " + name + " to " + menu + ". " + launcherNote
-                   + " RetroFE shows it after it reloads, when you close Manage.";
+                   + " RetroFE shows it after it reloads.";
     return result;
 }
 

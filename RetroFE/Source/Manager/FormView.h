@@ -67,6 +67,7 @@ public:
 
 public:
     bool confirmationArmed() const { return confirm_.armed() != nullptr; }
+    bool isEditing() const { return editing_ != nullptr; }
 private:
     struct Browse
     {

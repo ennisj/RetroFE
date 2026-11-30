@@ -212,6 +212,7 @@ void DownloadProvider::start(Job job, const std::string& target, const Screen& s
     jobTarget_ = target;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        jobPickerSession_ = pickerSession_;
         progress_ = (job == Job::Check || job == Job::FreshCheck) ? "Checking for releases..."
                   : job == Job::Cores ? "Reading libretro's core list..." : "Starting...";
         done_ = total_ = 0;
@@ -344,7 +345,7 @@ void DownloadProvider::work(Downloads::Service& downloads, Job job, const std::s
         std::vector<Downloads::EmulatorStatus> statuses = downloads.list();
         std::lock_guard<std::mutex> lock(mutex_);
         statuses_ = statuses;
-        if (job == Job::Install && outcome.ok && !makeLauncher) justInstalled_ = target;
+        if (job == Job::Install && outcome.ok && !makeLauncher && jobPickerSession_ == pickerSession_) justInstalled_ = target;
         // The release check stays; what's installed now decides what it offers
         for (Downloads::Release& offered : releases_) {
             const Downloads::EmulatorStatus* now = status(offered.id);
@@ -367,7 +368,7 @@ void DownloadProvider::work(Downloads::Service& downloads, Job job, const std::s
                                                              : downloads.removeCore(target, progress, &stop_);
         finish("core-" + target, outcome);
         std::lock_guard<std::mutex> lock(mutex_);
-        if (job == Job::InstallCore && outcome.ok && !makeLauncher) justInstalled_ = "core-" + target;
+        if (job == Job::InstallCore && outcome.ok && !makeLauncher && jobPickerSession_ == pickerSession_) justInstalled_ = "core-" + target;
         // Without asking libretro again: the core's version is what was installed
         for (Downloads::Core& listed : cores_.cores) {
             if (listed.core != target || !outcome.ok) continue;
@@ -398,6 +399,7 @@ void DownloadProvider::enter(const Screen& screen)
         // Back where the picker was opened from: what was installed for it has been picked or not
         std::lock_guard<std::mutex> lock(mutex_);
         justInstalled_.clear();
+        ++pickerSession_;
     }
     if (!isMine(screen) || !supportedOn(screen)) {
         return;
@@ -635,7 +637,7 @@ std::string DownloadProvider::get(const std::string& key, const Screen& screen)
     if (key == "coreSystem") return coreSystem_;
     if (key == "coreQuery") return coreQuery_;
     if (key == "picking") return yesNo(isPicking(screen));
-    if (key == "customEmulator" || key == "customCore") return "";   // only opens the file browser (pick="yes")
+    if (key == "customEmulator" || key == "customCore") return screen.param("pickValue");
     if (!supportedOn(screen) && (key == "canInstall" || key == "canUpdate" || key == "isInstalled" || key == "isRetroArchInstalled"
                                  || key == "showsCores")) {
         return "no";

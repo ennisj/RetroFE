@@ -575,6 +575,7 @@ static void runSystemsTests()
         checkEqual(bare.model.get("system:addLauncher"), "DuckStation", "sole new launcher selected");
         checkEqual(bare.model.get("system:addName"), "PlayStation", "new launcher's suggestion");
         bare.model.set("system:addName", "My console");
+        check(bare.model.unsaved(bare.model.screen()), "started system form is unsaved");
         writeFile(bare.root + "/launchers." + os() + "/NewOne.conf", "executable = one.exe\n");
         writeFile(bare.root + "/launchers." + os() + "/NewTwo.conf", "executable = two.exe\n");
         bare.rescan();

@@ -435,6 +435,17 @@ void EmulatorProvider::loadEdit(const Manager::Screen& screen)
         { "workingFolder", conf.get("currentDirectory", "") },
         { "reboot", Forms::isTruthy(conf.get("reboot", "")) ? "yes" : "no" },
     };
+    const std::string arguments = values["arguments"];
+    if (arguments == Emulators::presetArguments("file", "")) values["preset"] = "file";
+    else if (arguments == Emulators::presetArguments("mame", "")) values["preset"] = "mame";
+    else {
+        const std::string prefix = "-L \"", suffix = "\" \"%ITEM_FILEPATH%\"";
+        if (arguments.size() >= prefix.size() + suffix.size() && arguments.compare(0, prefix.size(), prefix) == 0
+            && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            values["preset"] = "retroarch";
+            values["core"] = arguments.substr(prefix.size(), arguments.size() - prefix.size() - suffix.size());
+        }
+    }
     edit_.load(editKey(screen), values);
 
     // Only a kept copy of the file counts: a file Manage created (Add, the new
@@ -725,7 +736,7 @@ std::string EmulatorProvider::get(const std::string& key, const Manager::Screen&
         if (!ready) return "";
         if (key == "editIntro") {
             // RetroFE reads launcher files when it loads, so a reload is enough
-            std::string text = "Changes apply to everything that uses this launcher after RetroFE reloads, when you close Manage. ";
+            std::string text = "Changes apply to everything that uses this launcher after RetroFE reloads. ";
             const Details* found = details(screen);
             text += found ? found->users.summary() : "";
             if (!editGlobal_) {
@@ -1049,7 +1060,10 @@ void EmulatorProvider::chooseEmulator(Manager::EditBuffer& buffer, const std::st
     if (samePath(root, os, executable, buffer.get("executable"))) {
         return;
     }
+    const Downloads::Emulator* oldEntry = emulatorNamed(buffer.get("executable"));
+    const bool sameKind = oldEntry && entry && oldEntry->id == entry->id;
     buffer.set("executable", executable);
+    if (&buffer == &edit_ && sameKind) return;
     const bool wasRetroArch = buffer.get("preset") == "retroarch";
     if (entry) {
         buffer.set("preset", presetOf(*entry));

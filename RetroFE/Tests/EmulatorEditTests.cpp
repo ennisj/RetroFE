@@ -202,6 +202,17 @@ static Test::Suite emulatorEdit("emulator-edit", [] {
         check(editor.restoreOriginal(file).ok && readFile(file) == retroConf, "the original can be put back");
     });
 
+    run("emulator edit: quoted RetroArch preset loads cleanly", [] {
+        std::string root = makeInstall("edit-retro-preset");
+        writeFile(root + "/launchers." + os() + "/retro.conf",
+            "executable = retroarch.exe\narguments = -L \"cores/test.dll\" \"%ITEM_FILEPATH%\"\n");
+        Fixture f(root);
+        f.model->setScreen("emulator-edit", {{"id", "retro"}, {"scope", "global"}});
+        checkEqual(f.model->get("emulator:editPreset"), "retroarch", "preset detected: " + f.model->get("emulator:editArguments"));
+        checkEqual(f.model->get("emulator:editCore"), "cores/test.dll", "core detected");
+        checkEqual(f.model->actionProblem("emulator.save"), "No changes to save.", "loading is clean");
+    });
+
     run("emulator edit: the edit screen saves, resets and puts back the original", [] {
         std::string root = makeInstall("edit-screen");
         std::string file = root + "/launchers." + os() + "/retro.conf";
@@ -250,11 +261,11 @@ static Test::Suite emulatorEdit("emulator-edit", [] {
 
         // The Emulator and Core rows, as on Add a launcher
         checkEqual(f.model->get("emulator:editEmulatorText"), "retroarch.exe", "the Emulator row names its program");
-        checkEqual(f.model->get("emulator:editCoreText"), "N/A", "its arguments are read as custom text: no core row");
+        checkEqual(f.model->get("emulator:editCoreText"), "fceumm_libretro.dll", "the saved core is detected");
         f.model->set("emulator:editEmulator", root + "/emu/RetroArch/retroarch.exe");
         checkEqual(f.model->get("emulator:editIsDirty"), "no", "the same program, however it's written: no change");
         f.model->set("emulator:editPreset", "retroarch");
-        checkEqual(f.model->get("emulator:editCoreText"), "Not chosen yet", "the RetroArch preset: Core can be chosen");
+        checkEqual(f.model->get("emulator:editCoreText"), "fceumm_libretro.dll", "the RetroArch preset keeps its core");
         f.model->set("emulator:editCore", root + "/emu/RetroArch/cores/fceumm_libretro.dll");
         checkEqual(f.model->get("emulator:editCoreText"), "fceumm_libretro.dll", "and names it");
         f.model->set("emulator:editEmulator", root + "/emu/other.exe");

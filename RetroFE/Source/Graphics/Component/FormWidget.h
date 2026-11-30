@@ -231,6 +231,7 @@ public:
 
     // The text field being edited, for an on-screen keyboard to type into
     bool isEditing() const { return editing_; }
+    bool dropdownOpen() const { return pickerField_ != nullptr; }
     const Forms::Field* editingField() const { return editing_ ? focusedField_ : nullptr; }
     Forms::TextEdit& editText() { return edit_; }
     void finishEditing(bool keep);

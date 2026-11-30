@@ -55,7 +55,7 @@ The screens use the same words throughout: **Save** writes what you changed;
 what a file was before Manage first changed it (from `manage/backups`); **Put
 back the default** returns a setting to RetroFE's built-in default. Where a
 screen writes is a **Saved in** row with the file or folder. Changes RetroFE
-has to load show "after it reloads, when you close Manage".
+has to load show "after it reloads".
 
 **Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel scrolls three rows per notch (or scrolls the open dropdown); focus follows only when it would leave view. The back button at the right end of the bar, the mouse's side button, or the Back hint returns; a click on an earlier screen in the title row's path goes back to it. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks. On-screen keyboard keys can be clicked or tapped; clicking or tapping outside the keyboard finishes typing.
 
@@ -141,9 +141,9 @@ Systems, Videos, Launchers and Themes.
   or local launcher exists. The welcome and system link disappear once a system exists.
 - Saved changes that need a reload are applied automatically. Manage returns
   to the same screen, breadcrumb trail and focus, with what the save said ("Created the launcher NES."), or "Applied 2 changes.".
-  If a screen has unsaved edits or a job is running, the reload waits until
-  those edits are saved or discarded and the job finishes. The title shows
-  how many changes are waiting; closing Manage also applies them.
+  Reload waits for 1.5 seconds without input and while there are unsaved edits,
+  a job, an editor, an error, typing, an open dropdown or a confirmation.
+  The title shows how many changes are waiting; closing Manage also applies them.
 
 After an action, focus stays where it was. When the button you pressed goes
 away (Hide this game, Install, Undo changes), it moves to the nearest other
@@ -242,7 +242,7 @@ The game's screen also has:
   game listed.
 
 Every change keeps the original in `manage/backups/` first, and RetroFE shows
-it after it reloads, when you close Manage.
+it after it reloads.
 
 #### Media folders
 
@@ -461,7 +461,7 @@ launcher and carries the warning when there's none or it isn't installed):
 
 Settings, Launcher and Info each have a **Saved in** row naming the file they
 write. Every change keeps the original file in `manage/backups` first and
-takes effect when RetroFE reloads, after you close Manage.
+takes effect when RetroFE reloads, after it reloads.
 
 **Videos** is the same for **video collections**: systems whose files are
 videos, marked with `type = videos` in their `info.conf`. They're listed
@@ -546,7 +546,7 @@ A launcher's screen shows its program, arguments and working folder, with:
   rows and pickers as Add a launcher), the arguments (from the same presets,
   or your own text), and for global launchers the working folder and whether RetroFE
   restarts after it. The screen says who the change reaches, and that it
-  applies after RetroFE reloads, when you close Manage (RetroFE reads launcher
+  applies after RetroFE reloads (RetroFE reads launcher
   files when it loads). **Save** changes only those lines of the launcher's
   file (the **Saved in** row), keeping its comments and any other
   settings; the program must be there, and arguments may only use the
@@ -568,7 +568,7 @@ A launcher's screen shows its program, arguments and working folder, with:
 - **Duplicate and edit** and **Delete launcher** (only when nothing uses it).
 
 Changes keep the original in `manage/backups` and take effect when RetroFE
-reloads, after you close Manage.
+reloads, after it reloads.
 
 ### Downloading emulators
 
@@ -643,7 +643,7 @@ Launchers go in `launchers.linux/` or `launchers.apple/`, with
 Downloads, partial downloads and what's installed are kept in
 `manage/downloads/` ([FOLDERS.md](FOLDERS.md)); the emulators go in
 `emulators/<name>/`. A new launcher, like any change, applies after RetroFE
-reloads, when you close Manage. The design is in
+reloads, after it reloads. The design is in
 [design/emulator-downloads.md](design/emulator-downloads.md).
 
 ### RetroArch settings
@@ -714,7 +714,7 @@ details and what you can do with it:
 
 | Button | What it does |
 |--------|--------------|
-| Use this theme | Sets `layout` in your settings; RetroFE switches to it after it reloads, when you close Manage. Not for a theme without `splash.xml` (RetroFE wouldn't start); a theme made with the editor needs a wheel too. |
+| Use this theme | Sets `layout` in your settings; RetroFE switches to it after it reloads. Not for a theme without `splash.xml` (RetroFE wouldn't start); a theme made with the editor needs a wheel too. |
 | Edit this theme | Opens the [theme editor](THEME_EDITOR.md): its widgets for an editor-made theme; for a hand-made one, the [layout editor](THEME_EDITOR.md#hand-made-themes-the-layout-editor), which changes the elements its pages already have in place. |
 | Duplicate this theme | Copies the theme as "*name* Copy". Editor-made themes only. |
 | Delete this theme | Under Actions. Deletes the theme's folder, after a second Select. Editor-made themes only, and not the one in use. |
@@ -846,7 +846,7 @@ The page places the form with a `<form>` element:
 | `buttonColor`, `buttonAlpha` | Behind the pinned bar's buttons that aren't focused (default white at 0.06; alpha 0: none). The focused one gets `focusImage` or the focus background. |
 | `pinActions` | `no` leaves a screen's buttons where the form puts them instead of in a bar pinned at the bottom |
 | `title` | `no` hides the screen's title |
-| `titleDetail` | A value drawn at the right of the title row, smaller, in `infoColor`; nothing when it's empty. `titleDetail="info:pendingChanges"` shows the changes waiting for a reload ("2 changes apply when you close Manage"), as the built-in page and Aeon Nox do. Default: none. |
+| `titleDetail` | A value drawn at the right of the title row, smaller, in `infoColor`; nothing when it's empty. `titleDetail="info:pendingChanges"` shows the changes waiting for a reload ("2 changes waiting"), as the built-in page and Aeon Nox do. Default: none. |
 | `hints` | `no` hides the controls hint at the bottom |
 
 Text that doesn't fit its column ends in `...`; a result's detail gets the

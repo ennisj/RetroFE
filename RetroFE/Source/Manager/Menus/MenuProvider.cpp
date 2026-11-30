@@ -1571,7 +1571,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
                 }
             }
         }
-        const std::string savedMessage = "Saved. RetroFE shows it after it reloads, when you close Manage.";
+        const std::string savedMessage = "Saved. RetroFE shows it after it reloads.";
         EditResult all{ true, savedMessage, {} };
         for (const auto& [key, value] : changes) {
             EditResult edit = value.empty() ? editor.removeCollectionSetting(idx, r->name, key)

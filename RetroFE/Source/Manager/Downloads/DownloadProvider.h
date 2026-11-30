@@ -168,6 +168,8 @@ namespace Manager
         uint64_t done_ = 0, total_ = 0;
         bool libraryChanged_ = false;
         std::string changedWhat_;
+        unsigned pickerSession_ = 0;
+        unsigned jobPickerSession_ = 0;
         std::string justInstalled_;   // package id installed for Add a launcher, until a screen not of these opens
         std::atomic<bool> finished_{ false };
         std::atomic<unsigned> generation_{ 0 };

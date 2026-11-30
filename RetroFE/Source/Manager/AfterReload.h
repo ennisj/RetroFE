@@ -17,6 +17,7 @@
 
 #include "Navigator.h"
 #include <optional>
+#include <map>
 #include <string>
 
 namespace Manager
@@ -38,6 +39,8 @@ namespace Manager
             Forms::Params params;
             std::string message;
             std::vector<Navigator::Frame> frames = {};
+            std::map<std::string, Forms::Params> providers = {};
+            Forms::StatusKind kind = Forms::StatusKind::Success;
         };
 
         void reopen(const Screen& screen) { reopen_ = screen; }

@@ -460,7 +460,11 @@ bool ManagerUI::reopenAfterReload()
     if (!context_ || locked_ || !afterReload_.takeReopen(screen)) {
         return false;
     }
+    model_.restoreView(screen.providers);
+    restoredKind_ = screen.kind;
     if (!screen.frames.empty()) {
+        restoredFocus_ = screen.frames.back().focus;
+        restoreFocusPending_ = true;
         // The same screens as before the reload, at once; those whose record
         // is gone are dropped once the library has been read again (update)
         auto frames = screen.frames;
@@ -477,7 +481,11 @@ bool ManagerUI::reopenAfterReload()
         if (open_ && screen.form != "manage") push(screen.form, screen.params);
     }
     if (open_) {
-        setStatus(screen.message, Forms::StatusKind::Success);
+        setStatus(screen.message, screen.kind);
+    }
+    if (open_) {
+        static unsigned reopenCount = 0;
+        LOG_INFO("Manager", "Reopened after reload #" + std::to_string(++reopenCount));
     }
     return open_;
 }
@@ -847,6 +855,16 @@ void ManagerUI::endCapture()
 
 bool ManagerUI::handleEvent(const SDL_Event& e)
 {
+    if (open_ && (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT
+        || e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP
+        || e.type == SDL_MOUSEWHEEL || e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP
+        || e.type == SDL_CONTROLLERAXISMOTION || e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP
+        || e.type == SDL_JOYAXISMOTION || e.type == SDL_JOYHATMOTION
+        || e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION)) {
+        lastInput_ = SDL_GetTicks();
+        restoreFocusPending_ = false;
+        if (statusKind_ == Forms::StatusKind::Error) setStatus("", Forms::StatusKind::Success);
+    }
     // Back from a game, the screens it was started from come back once the
     // library is read again, unless the user does something first
     if (launchReturn_) {
@@ -1177,7 +1195,10 @@ void ManagerUI::update(float dt)
         if (opening->ready) {
             if (form(Browser::formId)) {
                 nav_.push(Browser::formId, opening->places, widget_ ? widget_->focus() : Forms::Focus{});
-                if (!opening->folder.empty()) nav_.push(Browser::formId, opening->folder, {});
+                if (!opening->folder.empty()) {
+                    nav_.setTitle(opening->places.at("kind") == "folder" ? "Choose a folder" : "Choose a file");
+                    nav_.push(Browser::formId, opening->folder, {});
+                }
                 show();
             }
             browserOpening_.reset();
@@ -1220,6 +1241,11 @@ void ManagerUI::update(float dt)
         library_ && library_->status().state == Library::Indexer::State::Building)) {
         checkRestored_ = false;
         dropMissingRecords();
+        if (restoreFocusPending_) {
+            if (widget_) widget_->restoreFocus(restoredFocus_);
+            else view_.reset(restoredFocus_);
+            restoreFocusPending_ = false;
+        }
     }
     // Saved changes are applied (RetroFE reloads, and Manage comes back here)
     // once nothing would be lost or cut short by it
@@ -1227,16 +1253,22 @@ void ManagerUI::update(float dt)
             unsaved(true) || (screen_ && !screen_->leaving().empty()) || (widget_ && widget_->isEditing()),
             model_.backgroundWork() || (screen_ && screen_->backgroundWork()) || browserOpening_ || systemPick_
                 || launchReturn_ || capture_.state() != Manager::InputCapture::State::Idle
-                || (library_ && library_->status().state == Library::Indexer::State::Building))) {
+                || (library_ && library_->status().state == Library::Indexer::State::Building),
+            screen_ != nullptr, !status_.empty() && statusKind_ == Forms::StatusKind::Error,
+            (widget_ && (widget_->dropdownOpen() || widget_->confirmationArmed()))
+                || (!widget_ && (view_.isEditing() || view_.confirmationArmed()
+                    || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))),
+            SDL_GetTicks() - lastInput_)) {
         auto frames = nav_.frames();
         frames.back().focus = widget_ ? widget_->focus() : view_.focus();
         const auto& current = frames.back();
         // What the save said ("Created the launcher NES.") says it best once
         // it has taken effect; otherwise how many changes were applied
-        std::string message = statusKind_ == Forms::StatusKind::Success && !status_.empty() ? status_
+        std::string message = !status_.empty() ? status_
             : model_.doneMessage(Manager::Screen{ current.form, current.params });
         if (message.empty()) message = Manager::PendingChanges::appliedText(pendingChanges().count());
-        afterReload_.reopen({ current.form, current.params, message, frames });
+        afterReload_.reopen({ current.form, current.params, message, frames, model_.saveView(),
+            status_.empty() ? Forms::StatusKind::Success : statusKind_ });
         close();
     }
 }
@@ -1282,7 +1314,7 @@ void ManagerUI::dropMissingRecords()
         show();
     }
     if (open_) {
-        setStatus(restoredMessage_, Forms::StatusKind::Success);
+        setStatus(restoredMessage_, restoredKind_);
     }
 }
 

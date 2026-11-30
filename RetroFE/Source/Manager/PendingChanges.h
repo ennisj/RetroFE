@@ -28,9 +28,10 @@ namespace Manager
     //     same screen twice is still one change
     //   - a library change with no description, when there's none with one
     //   - Services::requestReload (e.g. "Use this theme"), once
-    inline bool mayReloadNow(bool pending, bool unsaved, bool busy)
+    inline bool mayReloadNow(bool pending, bool unsaved, bool busy, bool screen = false,
+                             bool status = false, bool interaction = false, unsigned quietMs = 1500)
     {
-        return pending && !unsaved && !busy;
+        return pending && !unsaved && !busy && !screen && !status && !interaction && quietMs >= 1500;
     }
 
     struct PendingChanges
@@ -59,15 +60,15 @@ namespace Manager
             return n + (reloadAsked ? 1 : 0);
         }
 
-        // "2 changes apply when you close Manage", or "" when there are none
+        // "2 changes waiting", or "" when there are none
         std::string text() const
         {
             size_t n = count();
             if (n == 0) {
                 return "";
             }
-            return n == 1 ? "1 change applies when you close Manage"
-                          : std::to_string(n) + " changes apply when you close Manage";
+            return n == 1 ? "1 change waiting"
+                          : std::to_string(n) + " changes waiting";
         }
 
         // What the reopened screen says once RetroFE is back

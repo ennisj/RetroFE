@@ -254,6 +254,10 @@ private:
     Manager::LaunchReturnWait launchReturnWait_;
     // Screens restored after a reload, checked against the library once it's read again
     bool checkRestored_ = false;
+    Uint32 lastInput_ = 0;
+    Forms::Focus restoredFocus_;
+    bool restoreFocusPending_ = false;
+    Forms::StatusKind restoredKind_ = Forms::StatusKind::Success;
     std::string restoredMessage_;
     void finishLaunchReturn(const LaunchRequest& request, const std::string& problem);
     void cancelLaunchReturn();

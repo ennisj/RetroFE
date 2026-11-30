@@ -463,7 +463,7 @@ void ThemeEditorScreen::use()
     LOG_NOTICE("ThemeEditor", "Set layout = " + folder_);
     originalLayout_ = folder_;   // what to leave the setting at when the editor closes
     if (ctx_.requestReload) ctx_.requestReload();
-    setStatus("RetroFE switches to this theme when you close the manager.", false);
+    setStatus("RetroFE switches to this theme after it reloads.", false);
 }
 
 // The system's own file dialog: it blocks, so it runs here in update(), never while drawing

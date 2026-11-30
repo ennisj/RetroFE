@@ -37,7 +37,7 @@ class Configuration;
 //   info:hasCollections    whether there are any, for visibleWhen
 //   info:romCount          matching files in draft:romPath
 //   info:source:<binding>  the file a settings: value comes from, when it isn't settings.conf
-//   info:pendingChanges    "2 changes apply when you close Manage", or "" (see
+//   info:pendingChanges    "2 changes waiting", or "" (see
 //                          PendingChanges.h); info:hasPendingChanges for visibleWhen
 //   settings:screenSize    horizontal and vertical as one choice (options
 //                          "screenSizes": "stretch", "1920x1080"..., "custom");

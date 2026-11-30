@@ -91,9 +91,8 @@ wait 1
 shot create-focused
 key Return
 wait-file launchers.windows/NES.conf 10 fceumm_libretro.dll
-wait 2
+wait-log Reopened after reload #1 60
 wait-drawn 60
-wait 2
 expect-file launchers.windows/NES.conf retroarch.exe
 wait 1
 shot launcher-created
@@ -124,9 +123,8 @@ key Down x6
 wait 1
 shot system-form-add-focused
 key Return
-wait 2
+wait-log Reopened after reload #2 60
 wait-drawn 60
-wait 2
 shot system-added
 # Created: the system's own screen opens; Add games is its first link
 # (SystemForms {addGamesLink}). Tune on CI.

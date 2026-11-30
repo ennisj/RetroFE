@@ -661,7 +661,7 @@ void GameProvider::set(const std::string& key, const std::string& value, const S
         if (wanted != (playlistValue("isFavourite", screen) == "yes")) {
             Forms::Model::Result result = runAction(wanted ? "addFavourite" : "removeFavourite", screen);
             favouriteStatusKey_ = gameKey(screen);
-            favouriteStatus_ = result.message + (result.ok && !result.info ? " RetroFE shows it after it reloads, when you close Manage." : "");
+            favouriteStatus_ = result.message + (result.ok && !result.info ? " RetroFE shows it after it reloads." : "");
         }
     }
     else if (startsWith(key, "meta:")) {
@@ -940,7 +940,7 @@ Forms::Model::Result GameProvider::hideAction(const std::string& action, const S
     Library::EditResult edit = services_.editor->setGameHidden(*idx, collection, name, action == "hide");
     result.ok = edit.ok;
     result.message = edit.ok ? edit.message + (action == "hide" ? " Find it again with \"Only hidden games\" on Games." : "")
-                                 + " RetroFE shows the change after it reloads, when you close Manage."
+                                 + " RetroFE shows the change after it reloads."
                              : edit.message;
     if (edit.ok && !edit.files.empty()) {
         changed("game hidden");
@@ -1726,7 +1726,7 @@ std::string GameProvider::metadataValue(const std::string& key, const Screen& sc
     if (key == "hasOverrides") return yesNo(!overrides_.empty());
     if (key == "metadataFile") return "manage/metadata/" + metadataType_ + ".xml";
     if (key == "metadataNote") {
-        std::string note = "Content updates don't undo these changes. RetroFE shows them after it reloads, when you close Manage.";
+        std::string note = "Content updates don't undo these changes. RetroFE shows them after it reloads.";
         return game->hasMetadata ? note : "This game has no metadata yet; saving a field adds it. " + note;
     }
     if (startsWith(key, "metaPick:")) {

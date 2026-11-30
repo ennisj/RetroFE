@@ -502,7 +502,7 @@ namespace Themes
             services_.requestReload();
             scan();
             result.ok = true;
-            result.message = "RetroFE switches to this theme after it reloads, when you close Manage.";
+            result.message = "RetroFE switches to this theme after it reloads.";
         }
         else if (action == "edit") {
             // Widgets for an editor-made theme; the page's own elements for a hand-made one

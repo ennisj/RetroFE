@@ -230,9 +230,12 @@ namespace Manager
         IndexPtr menuIndex_;
         std::string defaultMenu_;
         std::map<std::string, std::string> add_;
+        std::map<std::string, std::string> addInitial_;
+        std::map<std::string, std::string> addUserValues_;
         std::map<std::string, bool> addTyped_;
         IndexPtr addLauncherIndex_;
         std::vector<std::string> addLauncherIds_;
+        bool addLauncherBaseline_ = false;
         IndexPtr suggestionIndex_;
         std::string suggestedLauncher_;   // the launcher and, for a new one, its program
         std::string countedKey_;

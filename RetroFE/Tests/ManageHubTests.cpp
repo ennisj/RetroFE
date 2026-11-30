@@ -79,11 +79,11 @@ static Test::Suite manageHub("manage hub", [] {
         saved.library = { "game metadata", "game metadata", "added Arcade" };
         saved.libraryFlag = true;
         check(saved.count() == 2, "the same screen saved twice is one change");
-        checkEqual(saved.text(), "2 changes apply when you close Manage", "plural");
+        checkEqual(saved.text(), "2 changes waiting", "plural");
 
         Manager::PendingChanges unnamed;
         unnamed.libraryFlag = true;
-        checkEqual(unnamed.text(), "1 change applies when you close Manage", "a change without a description still counts");
+        checkEqual(unnamed.text(), "1 change waiting", "a change without a description still counts");
 
         Manager::PendingChanges mixed;
         mixed.library = { "launcher mame" };
@@ -102,7 +102,7 @@ static Test::Suite manageHub("manage hub", [] {
         pending.libraryFlag = false;
         pending.reloadAsked = true;
         check(pending.needsReloadOnClose(), "an explicit or already queued reload");
-        checkEqual(pending.text(), "1 change applies when you close Manage", "queued reload remains visible after library changes are cleared");
+        checkEqual(pending.text(), "1 change waiting", "queued reload remains visible after library changes are cleared");
 
         pending.library = { "systems: Arcade", "systems: Arcade" };
         pending.reloadAsked = false;
@@ -124,7 +124,7 @@ static Test::Suite manageHub("manage hub", [] {
         model.setPendingChanges([&] { return pending; });
         pending.library = { "added Arcade" };
         pending.libraryFlag = true;
-        checkEqual(model.get("info:pendingChanges"), "1 change applies when you close Manage", "shown on every screen");
+        checkEqual(model.get("info:pendingChanges"), "1 change waiting", "shown on every screen");
         checkEqual(model.get("info:hasPendingChanges"), "yes", "pending changes are exposed");
         checkEqual(model.actionProblem("changes.apply"), "", "can apply");
 
@@ -141,6 +141,14 @@ static Test::Suite manageHub("manage hub", [] {
                     check(Manager::mayReloadNow(pending, unsaved, busy) == (pending && !unsaved && !busy), "reload rule");
     });
 
+    run("automatic reload waits for quiet and interactions", [] {
+        check(Manager::mayReloadNow(true, false, false, false, false, false, 1500), "quiet threshold");
+        check(!Manager::mayReloadNow(true, false, false, false, false, false, 1499), "quiet period");
+        check(!Manager::mayReloadNow(true, false, false, true), "editor open");
+        check(!Manager::mayReloadNow(true, false, false, false, true), "error showing");
+        check(!Manager::mayReloadNow(true, false, false, false, false, true), "interaction open");
+    });
+
     run("hub: after a reload RetroFE reopens Manage, once", [] {
         Manager::AfterReload after;
         Manager::AfterReload::Screen screen;
@@ -154,13 +162,17 @@ static Test::Suite manageHub("manage hub", [] {
         nav.push("detail", {{"id", "abc"}}, focus);
         auto frames = nav.frames();
         frames.back().focus.field = 7;
+        frames.back().focus.item = "result-row";
         frames.back().focus.scroll = 24.0f;
-        after.reopen({ "detail", {{"id", "abc"}}, "Applied 2 changes.", frames });
+        after.reopen({ "detail", {{"id", "abc"}}, "Applied 2 changes.", frames, {{"game", {{"query", "sonic"}}}}, Forms::StatusKind::Info });
         after.reloading();
         check(!after.takeReopen(screen), "not before the reload");
         after.shutdown();   // the old RetroFE goes away
         after.started();    // the new one comes up
         check(after.takeReopen(screen) && screen.form == "detail" && screen.message == "Applied 2 changes." && screen.frames.size() == 2 && screen.frames[0].form == "manage" && screen.frames[1].params.at("id") == "abc" && screen.frames[0].focus.field == 3 && screen.frames[0].focus.item == "chosen" && screen.frames[1].focus.field == 7 && screen.frames[1].focus.scroll == 24.0f, "Manage again, with the message");
+        check(screen.frames[1].focus.item == "result-row", "results row focus survives");
+        check(screen.providers.at("game").at("query") == "sonic", "provider view survives");
+        check(screen.kind == Forms::StatusKind::Info, "status kind survives");
         check(!after.takeReopen(screen), "only once");
 
         Manager::AfterReload quitting;

@@ -158,7 +158,10 @@ bool FormView::inputText(const Field& field, Forms::Model& model, float width)
     }
     if (ImGui::IsItemDeactivated() && editing_ == &field) {
         if (ImGui::IsItemDeactivatedAfterEdit()) {
-            model.set(field.bind, editBuffer_);
+            if (picker_.active() && field.picks && !editBuffer_.empty()) {
+                result_ = picker_.apply();
+                result_->pick = editBuffer_;
+            } else model.set(field.bind, editBuffer_);
         }
         else if (field.live) {
             model.set(field.bind, editOriginal_);   // cancelled
