@@ -344,7 +344,7 @@ static Test::Suite emulators("emulators", [] {
         check(content.rfind("executable = %RETROFE_PATH%", 0) == 0 && contains(content, "arguments = -L \"%RETROFE_PATH%")
               && !contains(content, "currentDirectory"), "the new file: " + content);
         check(fs::exists(root + "/manage/backups/launchers." + os() + "/SNES9x.conf.absent"), "recorded as new in the backups");
-        check(f.indexer.changesPending(), "RetroFE reloads when the manager closes");
+        check(f.indexer.changesPending(), "RetroFE reloads once nothing holds it");
         checkEqual(f.model->leaving(f.model->screen()), "", "nothing left to lose");
         check(!f.model->unsaved(f.model->screen()), "nothing unsaved, as leaving says");
         f.model->setScreen("emulators", {});

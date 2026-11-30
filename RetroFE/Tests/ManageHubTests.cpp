@@ -79,10 +79,13 @@ static Test::Suite manageHub("manage hub", [] {
         saved.library = { "game metadata", "game metadata", "added Arcade" };
         saved.libraryFlag = true;
         check(saved.count() == 2, "the same screen saved twice is one change");
-        checkEqual(saved.text(), "2 changes waiting", "plural");
+        checkEqual(saved.text(), "", "the reload comes by itself in a moment: nothing to say");
+        saved.held = true;
+        checkEqual(saved.text(), "2 changes waiting", "while something holds it: plural");
 
         Manager::PendingChanges unnamed;
         unnamed.libraryFlag = true;
+        unnamed.held = true;
         checkEqual(unnamed.text(), "1 change waiting", "a change without a description still counts");
 
         Manager::PendingChanges mixed;
@@ -101,6 +104,7 @@ static Test::Suite manageHub("manage hub", [] {
         check(pending.needsReloadOnClose(), "saved library edits");
         pending.libraryFlag = false;
         pending.reloadAsked = true;
+        pending.held = true;
         check(pending.needsReloadOnClose(), "an explicit or already queued reload");
         checkEqual(pending.text(), "1 change waiting", "queued reload remains visible after library changes are cleared");
 
@@ -124,7 +128,9 @@ static Test::Suite manageHub("manage hub", [] {
         model.setPendingChanges([&] { return pending; });
         pending.library = { "added Arcade" };
         pending.libraryFlag = true;
-        checkEqual(model.get("info:pendingChanges"), "1 change waiting", "shown on every screen");
+        checkEqual(model.get("info:pendingChanges"), "", "not while the reload is about to come by itself");
+        pending.held = true;
+        checkEqual(model.get("info:pendingChanges"), "1 change waiting", "shown on every screen while it's held");
         checkEqual(model.get("info:hasPendingChanges"), "yes", "pending changes are exposed");
         checkEqual(model.actionProblem("changes.apply"), "", "can apply");
 
@@ -134,19 +140,52 @@ static Test::Suite manageHub("manage hub", [] {
         checkEqual(applied.message, "Applied 1 change.", "and says so there");
     });
 
-    run("automatic reload waits for safe conditions", [] {
-        for (int pending = 0; pending != 2; ++pending)
-            for (int unsaved = 0; unsaved != 2; ++unsaved)
-                for (int busy = 0; busy != 2; ++busy)
-                    check(Manager::mayReloadNow(pending, unsaved, busy) == (pending && !unsaved && !busy), "reload rule");
-    });
+    run("automatic reload: saved changes apply after 1.5 s without input, held while anything would be lost", [] {
+        Manager::ReloadHold ready;
+        ready.pending = true;
+        ready.sinceInputMs = Manager::ReloadHold::quietMs;
+        check(ready.mayReloadNow() && !ready.held(), "saved changes, nothing in the way, 1.5 s since the last input");
 
-    run("automatic reload waits for quiet and interactions", [] {
-        check(Manager::mayReloadNow(true, false, false, false, false, false, 1500), "quiet threshold");
-        check(!Manager::mayReloadNow(true, false, false, false, false, false, 1499), "quiet period");
-        check(!Manager::mayReloadNow(true, false, false, true), "editor open");
-        check(!Manager::mayReloadNow(true, false, false, false, true), "error showing");
-        check(!Manager::mayReloadNow(true, false, false, false, false, true), "interaction open");
+        Manager::ReloadHold nothing = ready;
+        nothing.pending = false;
+        check(!nothing.mayReloadNow() && !nothing.held(), "nothing saved: nothing to apply, nothing held");
+        nothing.unsaved = nothing.busy = nothing.imguiScreen = nothing.problem = nothing.interacting = true;
+        check(!nothing.held(), "nothing waits, so nothing is held whatever else is going on");
+
+        // The quiet period: quick repeated saves give one reload, and the title says nothing meanwhile
+        Manager::ReloadHold typing = ready;
+        typing.sinceInputMs = 0;
+        check(!typing.mayReloadNow() && !typing.held(), "input just now: it waits, without saying so");
+        typing.sinceInputMs = Manager::ReloadHold::quietMs - 1;
+        check(!typing.mayReloadNow() && !typing.held(), "a moment short of 1.5 s");
+        typing.sinceInputMs = Manager::ReloadHold::quietMs;
+        check(typing.mayReloadNow(), "1.5 s: now");
+        check(Manager::ReloadHold::quietMs == 1500, "1.5 s");
+
+        // Each hold on its own: it stops the reload, shows "changes waiting", and once
+        // it clears the reload goes ahead with no other save, however long it was held
+        struct Hold { bool Manager::ReloadHold::*field; const char* what; };
+        const Hold holds[] = {
+            { &Manager::ReloadHold::unsaved, "unsaved edits in a screen of the stack, or text being typed" },
+            { &Manager::ReloadHold::busy, "a download, copy, capture or library read" },
+            { &Manager::ReloadHold::imguiScreen, "the theme or layout editor" },
+            { &Manager::ReloadHold::problem, "an error showing" },
+            { &Manager::ReloadHold::interacting, "an open dropdown or an armed confirmation" },
+        };
+        for (const Hold& hold : holds) {
+            Manager::ReloadHold held = ready;
+            held.*hold.field = true;
+            held.sinceInputMs = 60000;
+            check(!held.mayReloadNow(), std::string("held by ") + hold.what);
+            check(held.held(), std::string("and says so: ") + hold.what);
+            held.*hold.field = false;
+            check(held.mayReloadNow() && !held.held(), std::string("resumes once it clears: ") + hold.what);
+            held.*hold.field = true;
+            held.sinceInputMs = 0;
+            check(!held.mayReloadNow() && held.held(), std::string("held and recent input: still held: ") + hold.what);
+            held.*hold.field = false;
+            check(!held.mayReloadNow() && !held.held(), std::string("cleared by a press: the quiet period starts again: ") + hold.what);
+        }
     });
 
     run("hub: after a reload RetroFE reopens Manage, once", [] {
@@ -174,6 +213,25 @@ static Test::Suite manageHub("manage hub", [] {
         check(screen.providers.at("game").at("query") == "sonic", "provider view survives");
         check(screen.kind == Forms::StatusKind::Info, "status kind survives");
         check(!after.takeReopen(screen), "only once");
+        check(after.reopened() == 1, "counted");
+        checkEqual(Manager::AfterReload::reopenedLine(1), "Manage reopened (reload 1)", "what the log says");
+        checkEqual(Manager::AfterReload::restoredLine(2), "Manage's screens restored (reload 2)", "and once the screens are checked");
+        check(Manager::AfterReload::reopenedLine(10).find(Manager::AfterReload::reopenedLine(1)) == std::string::npos,
+              "the first reload's line isn't part of the tenth's, for a script waiting on it");
+
+        // The restored screen's focus on a results row (a game) is applied again
+        // once the library is read, when the row is there
+        Manager::Refocus refocus;
+        refocus.arm(screen.frames.back().focus);
+        auto again = refocus.take(true);
+        check(again && again->item == "result-row" && again->field == 7 && again->scroll == 24.0f,
+              "once the library is read: the results row again, where it was scrolled to");
+        check(!refocus.take(true), "only once");
+        refocus.arm(screen.frames.back().focus);
+        refocus.pressed();
+        check(!refocus.armed() && !refocus.take(true), "not when the user pressed something since: they stay where they went");
+        refocus.arm(screen.frames.back().focus);
+        check(!refocus.take(false) && !refocus.armed(), "not when the screen went (its record was gone): that one has its own focus");
 
         Manager::AfterReload quitting;
         quitting.reopen({ "manage", {}, "Applied 1 change." });

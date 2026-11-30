@@ -336,6 +336,11 @@ static Test::Suite renderingSuite("rendering", [] {
         nav.replace("emulator-users", {});
         check(nav.current()->title.empty() && nav.frames()[1].title == "Snes9x", "a replaced screen starts afresh");
         check(nav.back() && nav.current()->title == "Snes9x", "Back keeps the titles");
+        nav.push("emulator-edit", { { "id", "snes" } }, {});
+        nav.setTitle(1, "Snes9x 1.62");   // read again after a reload, the launcher renamed meanwhile
+        check(nav.frames()[1].title == "Snes9x 1.62" && nav.current()->title.empty(), "a lower screen's title can be read again");
+        nav.setTitle(9, "nothing there");
+        check(nav.frames().size() == 3, "past the last screen: nothing happens");
     });
 
     run("a picker marks a row, and Apply gives back what it marked", [] {
@@ -410,6 +415,59 @@ static Test::Suite renderingSuite("rendering", [] {
         checkEqual(installed.applyProblem(shown), "", "and it can be applied at once");
         installed.open("emulator:core", "snes9x_libretro", "");
         check(installed.isMarked("snes9x_libretro"), "else on the current value");
+    });
+
+    run("on a picker, Page Down goes to Apply, and its hint is green only when Apply can run", [] {
+        using State = Forms::BarButtonState;
+        State check_;   // [Check again, Apply, Cancel] on Download an emulator
+        State apply;
+        apply.apply = true;
+        State back;
+        back.back = true;
+        check(Forms::barJumpTarget({ check_, apply, back }) == 1, "Apply, not Check again");
+        apply.ready = false;   // nothing marked yet: "Choose one first."
+        check(Forms::barJumpTarget({ check_, apply, back }) == 1, "also while it can't run, so its hint says why");
+        check(Forms::barJumpTarget({ check_, back }) == 0, "not a picker: the first button that can run, as before");
+        State confirm;
+        confirm.ready = false;   // Delete asks first
+        check(Forms::barJumpTarget({ confirm, check_, back }) == 1, "never one that asks to confirm when another can run");
+        State hidden;
+        hidden.focusable = false;
+        check(Forms::barJumpTarget({ hidden, back }) == 1, "the back button only when it's the only one");
+        check(Forms::barJumpTarget({ hidden, check_, back }) == 1, "else not the back button");
+        check(Forms::barJumpTarget({}) == -1, "no bar");
+
+        Forms::Field applyButton;
+        applyButton.type = Forms::FieldType::Button;
+        applyButton.label = "Apply";
+        applyButton.primary = true;
+        check(Forms::jumpHintReady(applyButton, false, true, true), "Apply that can run: green, though nothing was edited");
+        check(!Forms::jumpHintReady(applyButton, false, false, true), "Apply that can't: not green");
+        Forms::Field save = applyButton;
+        save.label = "Save";
+        check(!Forms::jumpHintReady(save, false, true, false) && Forms::jumpHintReady(save, true, true, false),
+              "Save: green after an edit, as before");
+    });
+
+    run("on a picker, a file typed into Add Custom Emulator is picked as a browsed one is", [] {
+        std::string error;
+        auto form = Forms::parse(R"(<form id="t">
+              <file label="Add Custom Emulator" bind="download:customEmulator" pick="yes"/>
+              <file label="Program" bind="test:program"/>
+            </form>)", error);
+        check(form && form->fields.size() == 2, "parses: " + error);
+        if (!form || form->fields.size() != 2) return;
+        const Forms::Field& custom = form->fields[0];
+        const Forms::Field& program = form->fields[1];
+        Forms::Picker picker;
+        picker.open("emulator:newEmulator", "emulator-retroarch");
+        auto typed = picker.typed(custom, "  C:/Emulators/mesen/Mesen.exe ");
+        check(typed && typed->ok && typed->pickFor == "emulator:newEmulator" && typed->pick == "C:/Emulators/mesen/Mesen.exe",
+              "Apply's result with the typed file: back one screen, and the Emulator row gets it");
+        check(!picker.typed(custom, "   "), "nothing typed: nothing picked");
+        check(!picker.typed(program, "C:/x.exe"), "a field that doesn't pick just takes the text");
+        Forms::Picker none;
+        check(!none.typed(custom, "C:/x.exe"), "not a picker: the field takes the text");
     });
 
     run("a link opens a picker, and a file field can pick for it", [] {

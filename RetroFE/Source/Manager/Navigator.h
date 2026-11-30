@@ -61,6 +61,8 @@ public:
 
     // The current screen's title as shown (see Frame::title)
     void setTitle(const std::string& title);
+    // Another screen's, 0 the first (e.g. read again after a reload)
+    void setTitle(size_t index, const std::string& title);
 
     // Returns to the previous screen. False when there's none, i.e. the manager closes.
     bool back();

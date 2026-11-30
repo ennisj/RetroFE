@@ -119,6 +119,8 @@ private:
     std::string emulatorPick(const std::string& executable);
     std::string emulatorText(const std::string& executable);
     static std::string coreText(const Manager::EditBuffer& buffer);
+    // A Core as a path (%RETROFE_PATH% written out), as the cores picker's rows have it
+    std::string corePath(const std::string& core);
 
     // emulator-new
     std::string draftKey(const Manager::Screen& screen) const;

@@ -375,13 +375,18 @@ std::string EmulatorProvider::leaving(const Manager::Screen& screen)
     if (!unsaved(screen)) {
         return "";
     }
-    return isEditForm(screen) ? unsavedEditWarning : unsavedWarning;
+    return isEditForm(screen) ? unsavedEditWarning
+         : screen.form == "emulator-rename" ? "It hasn't been renamed yet. Rename it, or leave again to keep its name."
+         : unsavedWarning;
 }
 
 bool EmulatorProvider::unsaved(const Manager::Screen& screen)
 {
     if (isEditForm(screen)) {
         return edit_.isDirty();
+    }
+    if (screen.form == "emulator-rename") {
+        return !renameTo_.empty() && renameFor_ == screen.param("id");   // a new name typed, not yet renamed to
     }
     return isNewForm(screen) && draft_.isDirty();
 }
@@ -393,6 +398,9 @@ void EmulatorProvider::discard(const Manager::Screen& screen)
     }
     else if (isEditForm(screen)) {
         edit_.load("", {});    // read from the file again next time
+    }
+    else if (screen.form == "emulator-rename") {
+        renameTo_.clear();
     }
 }
 
@@ -429,23 +437,15 @@ void EmulatorProvider::loadEdit(const Manager::Screen& screen)
     editGlobal_ = def->scope == LauncherScope::Global;
     std::map<std::string, std::string> values = {
         { "executable", conf.get("executable", "") },
-        { "preset", "custom" },
         { "core", "" },
         { "arguments", conf.get("arguments", "") },
         { "workingFolder", conf.get("currentDirectory", "") },
         { "reboot", Forms::isTruthy(conf.get("reboot", "")) ? "yes" : "no" },
     };
-    const std::string arguments = values["arguments"];
-    if (arguments == Emulators::presetArguments("file", "")) values["preset"] = "file";
-    else if (arguments == Emulators::presetArguments("mame", "")) values["preset"] = "mame";
-    else {
-        const std::string prefix = "-L \"", suffix = "\" \"%ITEM_FILEPATH%\"";
-        if (arguments.size() >= prefix.size() + suffix.size() && arguments.compare(0, prefix.size(), prefix) == 0
-            && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0) {
-            values["preset"] = "retroarch";
-            values["core"] = arguments.substr(prefix.size(), arguments.size() - prefix.size() - suffix.size());
-        }
-    }
+    // The preset its arguments are, so the Emulator and Core rows work as on
+    // Add a launcher: RetroArch's -L "<core>" "%ITEM_FILEPATH%" (as downloads
+    // write it) gives the core; anything else is custom text, kept as written
+    values["preset"] = Emulators::presetOfArguments(values["arguments"], values["core"]);
     edit_.load(editKey(screen), values);
 
     // Only a kept copy of the file counts: a file Manage created (Add, the new
@@ -736,7 +736,7 @@ std::string EmulatorProvider::get(const std::string& key, const Manager::Screen&
         if (!ready) return "";
         if (key == "editIntro") {
             // RetroFE reads launcher files when it loads, so a reload is enough
-            std::string text = "Changes apply to everything that uses this launcher after RetroFE reloads. ";
+            std::string text = "Saved changes apply to everything that uses this launcher: RetroFE reloads to read them. ";
             const Details* found = details(screen);
             text += found ? found->users.summary() : "";
             if (!editGlobal_) {
@@ -755,6 +755,7 @@ std::string EmulatorProvider::get(const std::string& key, const Manager::Screen&
             return executable.empty() ? "" : "\"" + executable + "\"" + (arguments.empty() ? "" : " " + arguments);
         }
         if (key == "editFile") return editFile_;
+        if (key == "editCore") return corePath(edit_.get("core"));
         return edit_.get(editField(key));
     }
     if ((key.compare(0, 6, "rename") == 0 || key == "canRename") && screen.form == "emulator-rename") {
@@ -823,6 +824,7 @@ std::string EmulatorProvider::get(const std::string& key, const Manager::Screen&
         if (key == "newEmulator") return emulatorPick(draft_.get("executable"));
         if (key == "newEmulatorText") return emulatorText(draft_.get("executable"));
         if (key == "newCoreText") return coreText(draft_);
+        if (key == "newCore") return corePath(draft_.get("core"));
         return draft_.get(draftField(key));
     }
     return detailValue(key, screen);
@@ -929,6 +931,9 @@ void EmulatorProvider::set(const std::string& key, const std::string& value, con
     else if ((key == "editExecutable" || key == "editPreset" || key == "editCore" || key == "editArguments"
               || key == "editWorkingFolder" || key == "editReboot") && isEditForm(screen) && syncEdit(screen)) {
         std::string field = editField(key);
+        if (field == "core" && corePath(Utils::trimEnds(value)) == corePath(edit_.get("core"))) {
+            return;   // the same core, however it's written (the file has %RETROFE_PATH%)
+        }
         edit_.set(field, field == "arguments" ? value : Utils::trimEnds(value));
     }
     else if (key == "newName" || key == "newExecutable" || key == "newPreset" || key == "newCore"
@@ -1092,6 +1097,19 @@ std::string EmulatorProvider::emulatorText(const std::string& executable)
     return entry ? entry->name : fileName(executable);
 }
 
+std::string EmulatorProvider::corePath(const std::string& core)
+{
+    // As the cores picker's rows give it (their file), for the mark on the one
+    // chosen: a launcher file writes it under %RETROFE_PATH%
+    const Library::Index* index = current();
+    std::string root = index ? index->options.root : Configuration::absolutePath;
+    std::string path = Utils::replace(core, "%RETROFE_PATH%", root);
+    if (path != core) {
+        path = std::filesystem::path(path).lexically_normal().make_preferred().string();
+    }
+    return path;
+}
+
 std::string EmulatorProvider::coreText(const Manager::EditBuffer& buffer)
 {
     if (buffer.get("preset") != "retroarch") return "N/A";
@@ -1132,8 +1150,8 @@ std::map<std::string, std::string> EmulatorProvider::draftDefaults(const Manager
     }
     values["name"] = name;
     values["executable"] = def.executable;
-    values["preset"] = "custom";
     values["arguments"] = def.arguments;
+    values["preset"] = Emulators::presetOfArguments(def.arguments, values["core"]);   // as Edit launcher reads it
     values["workingFolder"] = def.currentDirectory;
     values["reboot"] = def.reboot ? "yes" : "no";   // e.g. a theme switcher that needs RetroFE to restart
     return values;

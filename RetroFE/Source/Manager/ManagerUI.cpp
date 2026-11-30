@@ -451,6 +451,7 @@ Manager::PendingChanges ManagerUI::pendingChanges() const
         pending.libraryFlag = library_->changesPending();
     }
     pending.reloadAsked = reloadWhenClosed_ || reloadRequested_;
+    pending.held = reloadHeld_;
     return pending;
 }
 
@@ -460,11 +461,14 @@ bool ManagerUI::reopenAfterReload()
     if (!context_ || locked_ || !afterReload_.takeReopen(screen)) {
         return false;
     }
+    // Searches, filters and a form's choices as they were (Provider::saveView):
+    // after the refresh that opening Manage does, before the screens are shown
+    model_.refresh();
     model_.restoreView(screen.providers);
+    refreshed_ = true;
+    restoredMessage_ = screen.message;
     restoredKind_ = screen.kind;
     if (!screen.frames.empty()) {
-        restoredFocus_ = screen.frames.back().focus;
-        restoreFocusPending_ = true;
         // The same screens as before the reload, at once; those whose record
         // is gone are dropped once the library has been read again (update)
         auto frames = screen.frames;
@@ -474,20 +478,26 @@ bool ManagerUI::reopenAfterReload()
         if (!frames.empty()) show();
         else open("manage");
         checkRestored_ = open_ && library_;
-        restoredMessage_ = screen.message;
+        // A row that's there only once the library is read (a game, a launcher)
+        // isn't there yet: where the user was is applied again then
+        if (checkRestored_ && nav_.current()) refocus_.arm(nav_.current()->focus);
     }
     else {
         open("manage");
         if (open_ && screen.form != "manage") push(screen.form, screen.params);
     }
+    refreshed_ = false;
     if (open_) {
         setStatus(screen.message, screen.kind);
-    }
-    if (open_) {
-        static unsigned reopenCount = 0;
-        LOG_INFO("Manager", "Reopened after reload #" + std::to_string(++reopenCount));
+        LOG_INFO("Manager", Manager::AfterReload::reopenedLine(afterReload_.reopened()) + " on " + nav_.current()->form);
+        if (!checkRestored_) finishRestore();
     }
     return open_;
+}
+
+void ManagerUI::finishRestore()
+{
+    LOG_INFO("Manager", Manager::AfterReload::restoredLine(afterReload_.reopened()));
 }
 
 void ManagerUI::show()
@@ -514,7 +524,7 @@ void ManagerUI::show()
     focusNext_ = true;
     open_ = true;
     if (!wasOpen) {
-        model_.refresh();
+        if (!refreshed_) model_.refresh();   // reopenAfterReload did, before restoring the view
         cursorWasShown_ = SDL_ShowCursor(SDL_QUERY);
         // Files may have changed since the last look (games added outside RetroFE)
         if (library_) {
@@ -853,17 +863,67 @@ void ManagerUI::endCapture()
     navHeld_.fill(true);
 }
 
+void ManagerUI::notePress()
+{
+    lastInput_ = SDL_GetTicks();
+    // The user is somewhere now: the focus restored after a reload stays as they left it
+    refocus_.pressed();
+    // An error holds the automatic reload until the next press (or another screen) clears it
+    if (statusKind_ == Forms::StatusKind::Error && !status_.empty()) {
+        setStatus("", Forms::StatusKind::Success);
+    }
+}
+
+void ManagerUI::noteInput(const SDL_Event& e)
+{
+    // Every input counts for the quiet period before an automatic reload: keys,
+    // typing (the on-screen keyboard's clicks included), pads, the mouse, touch.
+    // Not a stick at rest, nor the pointer moving because RetroFE moved it.
+    const int deadZone = 16000;
+    switch (e.type) {
+    case SDL_KEYDOWN:
+    case SDL_TEXTINPUT:
+    case SDL_TEXTEDITING:
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEWHEEL:
+    case SDL_CONTROLLERBUTTONDOWN:
+    case SDL_JOYBUTTONDOWN:
+    case SDL_FINGERDOWN:
+        notePress();
+        break;
+    case SDL_JOYHATMOTION:
+        if (e.jhat.value != SDL_HAT_CENTERED) notePress();
+        else lastInput_ = SDL_GetTicks();
+        break;
+    case SDL_CONTROLLERAXISMOTION:
+        if (std::abs(static_cast<int>(e.caxis.value)) > deadZone) notePress();
+        break;
+    case SDL_JOYAXISMOTION:
+        if (std::abs(static_cast<int>(e.jaxis.value)) > deadZone) notePress();
+        break;
+    case SDL_MOUSEMOTION:
+        if ((e.motion.xrel || e.motion.yrel)
+            && (!SDL::hasWarped() || SDL_GetTicks() - SDL::lastWarp() >= Browser::MouseUse::warpQuietMs)) {
+            lastInput_ = SDL_GetTicks();
+        }
+        break;
+    case SDL_KEYUP:
+    case SDL_MOUSEBUTTONUP:
+    case SDL_CONTROLLERBUTTONUP:
+    case SDL_JOYBUTTONUP:
+    case SDL_FINGERUP:
+    case SDL_FINGERMOTION:
+        lastInput_ = SDL_GetTicks();
+        break;
+    default:
+        break;
+    }
+}
+
 bool ManagerUI::handleEvent(const SDL_Event& e)
 {
-    if (open_ && (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT
-        || e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP
-        || e.type == SDL_MOUSEWHEEL || e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP
-        || e.type == SDL_CONTROLLERAXISMOTION || e.type == SDL_JOYBUTTONDOWN || e.type == SDL_JOYBUTTONUP
-        || e.type == SDL_JOYAXISMOTION || e.type == SDL_JOYHATMOTION
-        || e.type == SDL_FINGERDOWN || e.type == SDL_FINGERUP || e.type == SDL_FINGERMOTION)) {
-        lastInput_ = SDL_GetTicks();
-        restoreFocusPending_ = false;
-        if (statusKind_ == Forms::StatusKind::Error) setStatus("", Forms::StatusKind::Success);
+    if (open_) {
+        noteInput(e);
     }
     // Back from a game, the screens it was started from come back once the
     // library is read again, unless the user does something first
@@ -1070,6 +1130,10 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
 
 void ManagerUI::navigate(const Controls& held, float now)
 {
+    // A control held down (a pad's direction scrolling a list) is input too, though it sends no new events
+    if (std::any_of(held.begin(), held.end(), [](bool down) { return down; })) {
+        lastInput_ = SDL_GetTicks();
+    }
     // A press before the screens a game was started from come back keeps the
     // user where they are (controls held since Manage opened don't count)
     for (size_t i = 0; launchReturn_ && i < held.size(); i++) {
@@ -1193,10 +1257,12 @@ void ManagerUI::update(float dt)
         auto opening = browserOpening_;
         std::lock_guard<std::mutex> lock(opening->mutex);
         if (opening->ready) {
-            if (form(Browser::formId)) {
-                nav_.push(Browser::formId, opening->places, widget_ ? widget_->focus() : Forms::Focus{});
+            if (const Forms::Form* browser = form(Browser::formId)) {
+                nav_.push(Browser::formId, opening->places, widget_ ? widget_->focus() : view_.focus());
                 if (!opening->folder.empty()) {
-                    nav_.setTitle(opening->places.at("kind") == "folder" ? "Choose a folder" : "Choose a file");
+                    // The places list is never shown before the folder goes over it:
+                    // its crumb gets the title it would have ("Choose a folder")
+                    nav_.setTitle(model_.titleOf(*browser, Manager::Screen{ Browser::formId, opening->places }));
                     nav_.push(Browser::formId, opening->folder, {});
                 }
                 show();
@@ -1240,46 +1306,81 @@ void ManagerUI::update(float dt)
     if (checkRestored_ && Manager::LaunchReturnWait::ready(library_ && library_->index(),
         library_ && library_->status().state == Library::Indexer::State::Building)) {
         checkRestored_ = false;
-        dropMissingRecords();
-        if (restoreFocusPending_) {
-            if (widget_) widget_->restoreFocus(restoredFocus_);
-            else view_.reset(restoredFocus_);
-            restoreFocusPending_ = false;
+        const bool dropped = dropMissingRecords();
+        if (auto focus = refocus_.take(!dropped)) {
+            // The same screen as restored, and the user hasn't pressed anything
+            // since: its rows are all there now, the focused one included
+            if (widget_) {
+                widget_->restoreFocus(*focus);
+            }
+            else if (!screen_) {
+                view_.reset(*focus);
+                const Navigator::Frame* frame = nav_.current();
+                if (frame && picking()) {
+                    view_.setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam), pickerMark(form(frame->form)));
+                }
+            }
         }
+        refreshTitles();
+        finishRestore();
     }
     // Saved changes are applied (RetroFE reloads, and Manage comes back here)
-    // once nothing would be lost or cut short by it
-    if (open_ && nav_.current() && Manager::mayReloadNow(pendingChanges().needsReloadOnClose(),
-            unsaved(true) || (screen_ && !screen_->leaving().empty()) || (widget_ && widget_->isEditing()),
-            model_.backgroundWork() || (screen_ && screen_->backgroundWork()) || browserOpening_ || systemPick_
-                || launchReturn_ || capture_.state() != Manager::InputCapture::State::Idle
-                || (library_ && library_->status().state == Library::Indexer::State::Building),
-            screen_ != nullptr, !status_.empty() && statusKind_ == Forms::StatusKind::Error,
-            (widget_ && (widget_->dropdownOpen() || widget_->confirmationArmed()))
-                || (!widget_ && (view_.isEditing() || view_.confirmationArmed()
-                    || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))),
-            SDL_GetTicks() - lastInput_)) {
+    // once nothing would be lost or cut short by it, and the user has paused
+    Manager::ReloadHold hold;
+    hold.pending = open_ && nav_.current() && pendingChanges().needsReloadOnClose();
+    hold.unsaved = unsaved(true) || (screen_ && !screen_->leaving().empty()) || (widget_ && widget_->isEditing())
+                || (!widget_ && !screen_ && view_.isEditing());
+    hold.busy = model_.backgroundWork() || (screen_ && screen_->backgroundWork()) || browserOpening_ || systemPick_
+             || launchReturn_ || capture_.state() != Manager::InputCapture::State::Idle
+             || (library_ && library_->status().state == Library::Indexer::State::Building);
+    hold.imguiScreen = screen_ != nullptr;
+    hold.problem = statusKind_ == Forms::StatusKind::Error && !status_.empty();
+    hold.interacting = widget_ ? widget_->dropdownOpen() || widget_->confirmationArmed()
+                               : !screen_ && (view_.dropdownOpen() || view_.confirmationArmed());
+    hold.sinceInputMs = SDL_GetTicks() - lastInput_;
+    if (hold.held() != reloadHeld_) {
+        reloadHeld_ = hold.held();
+        if (widget_) widget_->invalidate();   // the title's "2 changes waiting" comes or goes
+    }
+    if (hold.mayReloadNow()) {
         auto frames = nav_.frames();
         frames.back().focus = widget_ ? widget_->focus() : view_.focus();
         const auto& current = frames.back();
-        // What the save said ("Created the launcher NES.") says it best once
-        // it has taken effect; otherwise how many changes were applied
-        std::string message = !status_.empty() ? status_
-            : model_.doneMessage(Manager::Screen{ current.form, current.params });
+        // What the save said ("Created the launcher NES.") says it best once it
+        // has taken effect, as the note or success it was; else what the screen
+        // finished ("Copied 12 games..."); else how many changes were applied
+        std::string message = status_;
+        Forms::StatusKind kind = statusKind_;
+        if (message.empty()) {
+            message = model_.doneMessage(Manager::Screen{ current.form, current.params });
+            kind = Forms::StatusKind::Success;
+        }
         if (message.empty()) message = Manager::PendingChanges::appliedText(pendingChanges().count());
-        afterReload_.reopen({ current.form, current.params, message, frames, model_.saveView(),
-            status_.empty() ? Forms::StatusKind::Success : statusKind_ });
+        afterReload_.reopen({ current.form, current.params, message, frames, model_.saveView(), kind });
         close();
     }
 }
 
-void ManagerUI::dropMissingRecords()
+void ManagerUI::refreshTitles()
+{
+    // The titles kept for the crumbs were read before the save took effect:
+    // a bound one (a launcher's, a game's) reads again, as that screen's
+    const std::vector<Navigator::Frame>& frames = nav_.frames();
+    for (size_t i = 0; i + 1 < frames.size(); i++) {
+        const Forms::Form* shown = form(frames[i].form);
+        std::string title = shown ? model_.boundTitle(*shown, Manager::Screen{ frames[i].form, frames[i].params }) : "";
+        if (!title.empty()) nav_.setTitle(i, title);
+    }
+    if (widget_) widget_->setCrumbs(crumbs());
+}
+
+bool ManagerUI::dropMissingRecords()
 {
     // A screen about a launcher, game or system that the saved change removed
     // (or renamed away) goes, with those opened from it
     auto index = library_ ? library_->index() : nullptr;
     if (!index || !open_) {
-        return;
+        return false;
     }
     auto exists = [&index](const Navigator::Frame& frame) {
         if (frame.form == "emulator" || frame.form.compare(0, 9, "emulator-") == 0) {
@@ -1303,7 +1404,7 @@ void ManagerUI::dropMissingRecords()
     std::vector<Navigator::Frame> frames = nav_.frames();
     auto missing = std::find_if(frames.begin(), frames.end(), [&](const Navigator::Frame& frame) { return !exists(frame); });
     if (missing == frames.end()) {
-        return;
+        return false;
     }
     frames.erase(missing, frames.end());
     if (frames.empty()) {
@@ -1316,6 +1417,7 @@ void ManagerUI::dropMissingRecords()
     if (open_) {
         setStatus(restoredMessage_, restoredKind_);
     }
+    return true;
 }
 
 void ManagerUI::handleWidgetResults()

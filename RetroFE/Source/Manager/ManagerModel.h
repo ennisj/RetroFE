@@ -70,6 +70,12 @@ public:
     ViewState saveView() const;
     void restoreView(const ViewState& state);
 
+    // A form's title as it reads on screen, a screen that isn't the current one
+    // (no Provider::enter): its bound title (a launcher's name) if that has a
+    // value, else the form's own. boundTitle is only the bound value, or "".
+    std::string titleOf(const Forms::Form& form, const Manager::Screen& screen);
+    std::string boundTitle(const Forms::Form& form, const Manager::Screen& screen);
+
     // Leaving a screen: a provider's warning, or "" (see Provider::leaving)
     std::string leaving(const Manager::Screen& screen);
     // Whether leaving would warn, asking nothing else of the providers (Provider::unsaved)

@@ -205,7 +205,8 @@ Things to know:
   backup Manage kept); **Put back the default** only for a built-in default.
   Where a screen writes is a `<value label="Saved in" .../>` row with the
   path (from RetroFE's folder when it's inside it), never a note. A change
-  RetroFE has to load says "... after it reloads, when you close Manage".
+  RetroFE has to load says "RetroFE reloads to show it": the reload comes by
+  itself after the save (ManagerUI, `Manager::ReloadHold` in PendingChanges.h).
 - letterUp / letterDown jump through results by first letter
   (`Forms::letterJump`), on whatever rows the field holds: give a list worth
   jumping through a `limit` that covers it.

@@ -382,17 +382,22 @@ std::string GameProvider::leaving(const Screen& screen)
 
 bool GameProvider::unsaved(const Screen& screen)
 {
-    return (screen.form == "game-metadata" && metadata_.isDirty())
+    // Typed before the library was read (pendingMetadata_), and a file chosen
+    // for a slot but not yet used, count too: an automatic reload would drop them
+    return (screen.form == "game-metadata" && (metadata_.isDirty() || !pendingMetadata_.empty()))
         || (screen.form == "game-launcher" && launcher_.isDirty())
-        || (screen.form == "game-description" && story_.isDirty());
+        || (screen.form == "game-description" && story_.isDirty())
+        || (screen.form == "game-media-slot" && !Utils::trimEnds(newFile_).empty());
 }
 
 void GameProvider::discard(const Screen& screen)
 {
     if (screen.form == "game-metadata") {
         metadata_.reset();
+        pendingMetadata_.clear();
         typing_.clear();
     }
+    if (screen.form == "game-media-slot") newFile_.clear();
     if (screen.form == "game-launcher") launcher_.reset();
     if (screen.form == "game-description") story_.reset();
 }
@@ -661,7 +666,7 @@ void GameProvider::set(const std::string& key, const std::string& value, const S
         if (wanted != (playlistValue("isFavourite", screen) == "yes")) {
             Forms::Model::Result result = runAction(wanted ? "addFavourite" : "removeFavourite", screen);
             favouriteStatusKey_ = gameKey(screen);
-            favouriteStatus_ = result.message + (result.ok && !result.info ? " RetroFE shows it after it reloads." : "");
+            favouriteStatus_ = result.message + (result.ok && !result.info ? " RetroFE reloads to show it." : "");
         }
     }
     else if (startsWith(key, "meta:")) {
@@ -940,7 +945,7 @@ Forms::Model::Result GameProvider::hideAction(const std::string& action, const S
     Library::EditResult edit = services_.editor->setGameHidden(*idx, collection, name, action == "hide");
     result.ok = edit.ok;
     result.message = edit.ok ? edit.message + (action == "hide" ? " Find it again with \"Only hidden games\" on Games." : "")
-                                 + " RetroFE shows the change after it reloads."
+                                 + " RetroFE reloads to show the change."
                              : edit.message;
     if (edit.ok && !edit.files.empty()) {
         changed("game hidden");
@@ -1726,7 +1731,7 @@ std::string GameProvider::metadataValue(const std::string& key, const Screen& sc
     if (key == "hasOverrides") return yesNo(!overrides_.empty());
     if (key == "metadataFile") return "manage/metadata/" + metadataType_ + ".xml";
     if (key == "metadataNote") {
-        std::string note = "Content updates don't undo these changes. RetroFE shows them after it reloads.";
+        std::string note = "Content updates don't undo these changes. RetroFE reloads to show them once they're saved.";
         return game->hasMetadata ? note : "This game has no metadata yet; saving a field adds it. " + note;
     }
     if (startsWith(key, "metaPick:")) {

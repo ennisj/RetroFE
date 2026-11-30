@@ -426,7 +426,7 @@ bool ThemeEditorScreen::save()
     tplProblemKey_.clear();
     setStatus("Saved (" + std::to_string(report_.written.size()) + " files written).", false);
 
-    // RetroFE shows the saved theme after the manager closes, if it's the one in use
+    // RetroFE shows the saved theme once the editor is left (it holds the reload), if it's the one in use
     std::string configured = Themes::configuredLayout(ctx_.root);
     if (Utils::toLower(configured.empty() ? originalLayout_ : configured) == Utils::toLower(folder_) && ctx_.requestReload) {
         ctx_.requestReload();
@@ -463,7 +463,7 @@ void ThemeEditorScreen::use()
     LOG_NOTICE("ThemeEditor", "Set layout = " + folder_);
     originalLayout_ = folder_;   // what to leave the setting at when the editor closes
     if (ctx_.requestReload) ctx_.requestReload();
-    setStatus("RetroFE switches to this theme after it reloads.", false);
+    setStatus("RetroFE switches to this theme once you leave the editor.", false);
 }
 
 // The system's own file dialog: it blocks, so it runs here in update(), never while drawing

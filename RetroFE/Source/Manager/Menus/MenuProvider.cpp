@@ -119,8 +119,11 @@ const std::string& MenuProvider::deleteProblem(const std::string& name)
 
 Forms::Params MenuProvider::saveView() const
 {
+    // The search, and the collection or system chosen to add (Entries, Sources)
     return {
-        { "query", query_ }
+        { "query", query_ },
+        { "addEntry", addEntry_ },
+        { "addSource", addSource_ }
     };
 }
 
@@ -128,6 +131,12 @@ void MenuProvider::restoreView(const Forms::Params& state)
 {
     if (auto found = state.find("query"); found != state.end()) {
         query_ = found->second;
+    }
+    if (auto found = state.find("addEntry"); found != state.end()) {
+        addEntry_ = found->second;
+    }
+    if (auto found = state.find("addSource"); found != state.end()) {
+        addSource_ = found->second;
     }
 }
 
@@ -629,6 +638,7 @@ void MenuProvider::enter(const Screen& screen)
     }
     else if (screen.form == "menu-new") {
         newParent_.clear();
+        newStart_.clear();
     }
     else if (screen.form == "menu-medium") {
         newFile_.clear();
@@ -646,6 +656,16 @@ std::string MenuProvider::leaving(const Screen& screen)
 
 bool MenuProvider::unsaved(const Screen& screen)
 {
+    if (screen.form == "menu-new") {
+        // A field set back to what it showed is no change
+        for (const auto& [key, shown] : newStart_) {
+            if (get(key, screen) != shown) return true;
+        }
+        return false;
+    }
+    if (screen.form == "menu-medium") {
+        return !newFile_.empty();   // a file chosen, not yet used
+    }
     return screen.form == "menu-info" && edits_.isDirty();
 }
 
@@ -653,6 +673,16 @@ void MenuProvider::discard(const Screen& screen)
 {
     if (screen.form == "menu-info") {
         edits_.reset();
+    }
+    if (screen.form == "menu-new") {
+        newKind_ = "menu";
+        newName_.clear();
+        newParent_.clear();
+        newSource_.clear();
+        newStart_.clear();
+    }
+    if (screen.form == "menu-medium") {
+        newFile_.clear();
     }
 }
 
@@ -1068,7 +1098,10 @@ Forms::Severity MenuProvider::severity(const std::string& key, const Screen& scr
 
 void MenuProvider::set(const std::string& key, const std::string& value, const Screen& screen)
 {
-    (void)screen;
+    if (screen.form == "menu-new" && (key == "newKind" || key == "newName" || key == "newParent" || key == "newSource")
+        && !newStart_.count(key)) {
+        newStart_[key] = get(key, screen);   // how it started, the first time it's set
+    }
     if (key == "query") {
         query_ = value;
     }
@@ -1496,6 +1529,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
             result.replace = true;   // Back from the new menu skips the add form
             result.params["id"] = newName_;
             newName_.clear();
+            newStart_.clear();
         }
         return result;
     }
@@ -1571,7 +1605,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
                 }
             }
         }
-        const std::string savedMessage = "Saved. RetroFE shows it after it reloads.";
+        const std::string savedMessage = "Saved. RetroFE reloads to show it.";
         EditResult all{ true, savedMessage, {} };
         for (const auto& [key, value] : changes) {
             EditResult edit = value.empty() ? editor.removeCollectionSetting(idx, r->name, key)

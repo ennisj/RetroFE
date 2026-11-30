@@ -17,13 +17,17 @@
 #include "../../Database/Configuration.h"
 #include "../../Downloads/Download.h"
 #include "../../Downloads/Emulators.h"
+#include "../../Library/Files.h"
 #include "../../Library/Indexer.h"
 #include "../../Utility/Log.h"
 #include "../../Utility/Utils.h"
 #include <algorithm>
 #include <ctime>
 #include <cctype>
+#include <filesystem>
 #include <set>
+
+namespace fs = std::filesystem;
 
 namespace
 {
@@ -63,6 +67,41 @@ namespace
 
     // Where this platform has RetroArch's cores
     bool coresHere() { return Downloads::coresOffered(Downloads::platform()); }
+
+    // The file a picker's field has now (pickValue), as a path: an installed
+    // emulator's program for its package id, %RETROFE_PATH% written out
+    std::string pickedFile(const Manager::Screen& screen)
+    {
+        std::string value = Utils::trimEnds(screen.param("pickValue"));
+        if (value.rfind("emulator-", 0) == 0) {
+            const Downloads::Emulator* entry = Downloads::findEmulator(value);
+            return entry && !entry->program.empty()
+                ? Utils::combinePath(Configuration::absolutePath, "emulators", entry->folder, entry->program) : "";
+        }
+        return Utils::replace(value, "%RETROFE_PATH%", Configuration::absolutePath);
+    }
+
+    // The folder it's in, where "Add Custom Emulator" and "Add Custom Core" browse from
+    std::string pickedFolder(const Manager::Screen& screen)
+    {
+        std::string file = pickedFile(screen);
+        if (file.find_first_of("/\\") == std::string::npos) return "";   // none, or a program on the system path
+        return fs::path(file).parent_path().string();
+    }
+
+    // The custom field's own value: the file chosen now, unless it's one of the
+    // list's (a downloaded emulator, or a core in RetroFE's cores folder), which is marked there
+    std::string customValue(const Manager::Screen& screen, bool core)
+    {
+        if (!core && screen.param("pickValue").rfind("emulator-", 0) == 0) return "";
+        std::string file = pickedFile(screen);
+        if (core && !file.empty()) {
+            std::string cores = Utils::combinePath(Configuration::absolutePath, "emulators", "RetroArch", "cores");
+            std::string folder = fs::path(file).parent_path().lexically_normal().string();
+            if (Library::iequals(Library::normalPath(folder), Library::normalPath(cores))) return "";
+        }
+        return file;
+    }
 
     // "No Linux arm64 build"
     std::string noBuild() { return "No " + Downloads::platformName(Downloads::platform()) + " build"; }
@@ -143,7 +182,8 @@ const std::set<std::string>& DownloadProvider::keys()
         "retroArchInstalled", "needsRetroArch", "hasRetroArch", "name", "description", "folder", "folderPath", "system",
         "installed", "available", "size", "source", "launcher", "checks", "checksumNote", "progress", "fraction", "message",
         "isInstalled", "canInstall", "canUpdate", "isRetroArchInstalled", "coreSystem", "coreQuery", "coresStatus", "hasCoreWarnings", "coresReady",
-        "picking", "showsCoresLink", "showsCores", "justInstalled", "customEmulator", "customCore",
+        "picking", "showsCoresLink", "showsCores", "justInstalled", "customEmulator", "customCore", "customEmulatorFolder",
+        "customCoreFolder",
         // lists, rows and options
         "warnings", "coreWarnings", "emulators", "retroArchLink", "cores", "coreSystems",
         // actions
@@ -272,7 +312,7 @@ void DownloadProvider::collect()
     stop_ = false;
     if (changed) {
         // As every section does after a write: launcher lists refresh, and
-        // RetroFE reloads when Manage closes
+        // RetroFE reloads once nothing holds it
         if (services_.library) {
             services_.library->changed(what);
         }
@@ -392,6 +432,12 @@ void DownloadProvider::listNow()
 }
 
 // --- Screens -----------------------------------------------------------------------------
+
+void DownloadProvider::restoreView(const Forms::Params& state)
+{
+    if (auto found = state.find("coreSystem"); found != state.end() && !found->second.empty()) coreSystem_ = found->second;
+    if (auto found = state.find("coreQuery"); found != state.end()) coreQuery_ = found->second;
+}
 
 void DownloadProvider::enter(const Screen& screen)
 {
@@ -637,7 +683,9 @@ std::string DownloadProvider::get(const std::string& key, const Screen& screen)
     if (key == "coreSystem") return coreSystem_;
     if (key == "coreQuery") return coreQuery_;
     if (key == "picking") return yesNo(isPicking(screen));
-    if (key == "customEmulator" || key == "customCore") return screen.param("pickValue");
+    // The pick="yes" file fields: what's chosen now when it's a file of one's own, and where to browse from
+    if (key == "customEmulator" || key == "customCore") return customValue(screen, key == "customCore");
+    if (key == "customEmulatorFolder" || key == "customCoreFolder") return pickedFolder(screen);
     if (!supportedOn(screen) && (key == "canInstall" || key == "canUpdate" || key == "isInstalled" || key == "isRetroArchInstalled"
                                  || key == "showsCores")) {
         return "no";

@@ -60,8 +60,8 @@
 // bumps so they redraw. Leaving the screen a job was started on stops it
 // (the stop flag, then a join), as does the destructor. A job that wrote or
 // removed a launcher marks the library changed (from update(), on the
-// manager's thread), so launcher lists refresh and RetroFE reloads when
-// Manage closes.
+// manager's thread), so launcher lists refresh and RetroFE reloads by
+// itself once nothing holds it (ManagerUI, Manager::ReloadHold).
 //
 // Values, each about the screen's emulator or core where there is one:
 //   supported, unsupported, running, runningHere, installingHere, checkStatus (checking or why
@@ -71,7 +71,10 @@
 //   progress, message, folder, isInstalled, canInstall, canUpdate,
 //   coreSystem (choice, options coreSystems), coresStatus, coreWarnings
 //   (list), hasCoreWarnings, picking, showsCoresLink, showsCores,
-//   justInstalled, customEmulator / customCore (the pick="yes" file fields)
+//   justInstalled (only for the picker session that started the install),
+//   customEmulator / customCore (the pick="yes" file fields: the file chosen
+//   now when it's one of one's own) and customEmulatorFolder /
+//   customCoreFolder (where they browse from: the current program's or core's folder)
 // Rows: emulators, cores, retroArchLink
 // Actions: check, checkCores, install, update, remove, stop
 namespace Manager
@@ -100,6 +103,9 @@ namespace Manager
         static const std::set<std::string>& keys();
 
         std::string prefix() const override { return "download"; }
+        // The cores list's search and system
+        Forms::Params saveView() const override { return { { "coreSystem", coreSystem_ }, { "coreQuery", coreQuery_ } }; }
+        void restoreView(const Forms::Params& state) override;
         void enter(const Screen& screen) override;
         std::string leaving(const Screen& screen) override;
         void update(float dt) override;
@@ -168,6 +174,8 @@ namespace Manager
         uint64_t done_ = 0, total_ = 0;
         bool libraryChanged_ = false;
         std::string changedWhat_;
+        // A picker session ends when a screen not of these opens (back on Add a
+        // launcher): an install marks its row only in the session it started in
         unsigned pickerSession_ = 0;
         unsigned jobPickerSession_ = 0;
         std::string justInstalled_;   // package id installed for Add a launcher, until a screen not of these opens

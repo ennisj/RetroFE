@@ -65,6 +65,7 @@ void FormView::reset(const Forms::Focus& focus)
     picker_.close();
     shownPicks_.clear();
     editing_ = nullptr;
+    dropdownOpen_ = false;
     result_.reset();
     pictures_.recheck();
 }
@@ -103,6 +104,7 @@ void FormView::draw(const Forms::Form& form, Forms::Model& model)
         pictures_.recheck();
     }
     pictures_.beginFrame(2);
+    dropdownOpen_ = false;   // until a combo opens again below
     form_ = &form;
     shownPicks_.clear();
     // With no saved focus, a screen whose first rows say autofocus="no" opens on the first row after them
@@ -158,10 +160,13 @@ bool FormView::inputText(const Field& field, Forms::Model& model, float width)
     }
     if (ImGui::IsItemDeactivated() && editing_ == &field) {
         if (ImGui::IsItemDeactivatedAfterEdit()) {
-            if (picker_.active() && field.picks && !editBuffer_.empty()) {
-                result_ = picker_.apply();
-                result_->pick = editBuffer_;
-            } else model.set(field.bind, editBuffer_);
+            // On a picker, a file typed into "Add Custom Emulator" is picked, as a browsed one is
+            if (auto picked = picker_.typed(field, editBuffer_)) {
+                result_ = picked;
+            }
+            else {
+                model.set(field.bind, editBuffer_);
+            }
         }
         else if (field.live) {
             model.set(field.bind, editOriginal_);   // cancelled
@@ -349,6 +354,7 @@ void FormView::drawField(const Field& field, Forms::Model& model)
         }
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::BeginCombo("##value", preview.c_str())) {
+            dropdownOpen_ = true;
             for (const auto& [optionValue, optionLabel] : options) {
                 bool selected = optionValue == value;
                 if (ImGui::Selectable(optionLabel.c_str(), selected)) {

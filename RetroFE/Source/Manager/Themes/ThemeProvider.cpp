@@ -333,6 +333,26 @@ namespace Themes
                 summaries.push_back(s);
             }
             newName_ = ThemeEditor::nextThemeName(summaries);
+            suggestedName_ = newName_;
+            startOrientation_ = newOrientation_;
+        }
+    }
+
+    bool ThemeProvider::unsaved(const Manager::Screen& screen)
+    {
+        return screen.form == "theme-new" && (newName_ != suggestedName_ || newOrientation_ != startOrientation_);
+    }
+
+    std::string ThemeProvider::leaving(const Manager::Screen& screen)
+    {
+        return unsaved(screen) ? "The theme hasn't been created yet. Create it, or leave again to discard it." : "";
+    }
+
+    void ThemeProvider::discard(const Manager::Screen& screen)
+    {
+        if (screen.form == "theme-new") {
+            newName_.clear();   // suggested again next time
+            newOrientation_ = startOrientation_;
         }
     }
 
@@ -502,7 +522,7 @@ namespace Themes
             services_.requestReload();
             scan();
             result.ok = true;
-            result.message = "RetroFE switches to this theme after it reloads.";
+            result.message = "RetroFE reloads to switch to this theme.";
         }
         else if (action == "edit") {
             // Widgets for an editor-made theme; the page's own elements for a hand-made one
@@ -519,6 +539,8 @@ namespace Themes
             }
             LOG_NOTICE("Themes", "Created theme layouts/" + created);
             newName_.clear();
+            suggestedName_.clear();   // made: nothing on New theme to lose, under the new theme's screen
+            startOrientation_ = newOrientation_;
             scan();
             result.ok = true;
             result.message = "Created. Choose Edit to add widgets to it.";

@@ -83,6 +83,10 @@ namespace Emulators
     const std::vector<Preset>& presets();   // file, retroarch, mame, custom
     // The arguments a preset gives. core: RetroArch's core file, as written in the launcher.
     std::string presetArguments(const std::string& preset, const std::string& core);
+    // The other way: the preset whose arguments these are exactly ("retroarch",
+    // with its core, for -L "<core>" "%ITEM_FILEPATH%"; "file"; "mame"), else
+    // "custom". core is set only for "retroarch".
+    std::string presetOfArguments(const std::string& arguments, std::string& core);
 
     // The variables RetroFE replaces in a launcher (LaunchCommand::replaceVariables):
     // %ITEM_FILEPATH%, %ITEM_NAME%, %ITEM_FILENAME%, %ITEM_DIRECTORY%,

@@ -313,6 +313,26 @@ std::string presetArguments(const std::string& preset, const std::string& core)
     return "";
 }
 
+std::string presetOfArguments(const std::string& arguments, std::string& core)
+{
+    core.clear();
+    const std::string value = Utils::trimEnds(arguments);
+    for (const char* preset : { "file", "mame" }) {
+        if (value == presetArguments(preset, "")) return preset;
+    }
+    const std::string start = "-L \"", end = "\" \"%ITEM_FILEPATH%\"";
+    if (value.size() > start.size() + end.size() && value.compare(0, start.size(), start) == 0
+        && value.compare(value.size() - end.size(), end.size(), end) == 0) {
+        std::string named = value.substr(start.size(), value.size() - start.size() - end.size());
+        // One quoted file, which writes the same arguments back
+        if (named.find('"') == std::string::npos && presetArguments("retroarch", named) == value) {
+            core = named;
+            return "retroarch";
+        }
+    }
+    return "custom";
+}
+
 std::string unknownPlaceholder(const std::string& text)
 {
     static const std::set<std::string> known = { "ITEM_FILEPATH", "ITEM_NAME", "ITEM_FILENAME", "ITEM_DIRECTORY",

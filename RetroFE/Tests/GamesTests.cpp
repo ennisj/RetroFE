@@ -393,9 +393,12 @@ static void runGamesTests()
         f.open("game-media-slot", { { "collection", "Arcade" }, { "id", "a" }, { "type", "logo" } });
         checkEqual(f.model.get("game:slot:status"), "Its own file", "own logo");
         checkEqual(f.model.get("game:slot:hasOriginal"), "no", "nothing changed yet");
+        check(!f.model.unsaved(f.model.screen()), "no file chosen: nothing to lose");
         f.model.set("game:slot:newFile", root + "/import/new.png");
+        check(f.model.unsaved(f.model.screen()), "a file chosen, not yet used: unsaved, so a reload waits for it");
         Forms::Model::Result replaced = f.model.runAction("game.replaceMedia");
         check(replaced.ok, "replaced: " + replaced.message);
+        check(!f.model.unsaved(f.model.screen()), "used: nothing left, so going back doesn't warn");
         check(replaced.back, "back to the media list, which shows the new picture");
         checkEqual(Test::readFile(root + "/collections/Arcade/medium_artwork/logo/a.png"), "new logo", "new file in place");
         checkEqual(f.model.get("game:slot:status"), "Still looking for its files...", "the slot is looked up again, on the worker");

@@ -91,7 +91,13 @@ wait 1
 shot create-focused
 key Return
 wait-file launchers.windows/NES.conf 10 fceumm_libretro.dll
-wait-log Reopened after reload #1 60
+# Saved changes apply by themselves: 1.5 s after the last key RetroFE reloads
+# and Manage comes back on the hub (ManagerUI::update, Manager::ReloadHold).
+# The log says when it has, and when the restored screens have been checked
+# against the library read again (Manager::AfterReload::reopenedLine and
+# restoredLine); a moment more and that screen is drawn.
+wait-log Manage reopened (reload 1) 60
+wait-log Manage's screens restored (reload 1) 60
 wait-drawn 60
 expect-file launchers.windows/NES.conf retroarch.exe
 wait 1
@@ -123,8 +129,11 @@ key Down x6
 wait 1
 shot system-form-add-focused
 key Return
-wait-log Reopened after reload #2 60
+# Add system: the second reload, back on the new system's screen
+wait-log Manage reopened (reload 2) 60
+wait-log Manage's screens restored (reload 2) 60
 wait-drawn 60
+wait 1
 shot system-added
 # Created: the system's own screen opens; Add games is its first link
 # (SystemForms {addGamesLink}). Tune on CI.
@@ -171,9 +180,11 @@ shot copy-focused
 key Return
 wait-file "collections/Nintendo Entertainment System/roms/Addams Family, The (USA).nes" 45
 wait-file "collections/Nintendo Entertainment System/medium_artwork/logo/Addams Family, The (USA).png" 45
-wait 2
+# The copy is a saved change too: the third reload, back on Add games with its result
+wait-log Manage reopened (reload 3) 90
+wait-log Manage's screens restored (reload 3) 60
 wait-drawn 60
-wait 2
+wait 1
 shot copied-games
 # Back out: Add games -> the system -> the hub -> Manage closes (Back on the
 # hub closes it). One at a time, to see where each lands.
@@ -184,7 +195,7 @@ key Escape
 wait 1
 shot back-2
 key Escape
-# Return to Home after the automatic reload.
+# Manage closes on Home: nothing is waiting (the copy was applied already)
 wait 1
 wait-drawn 60
 wait 2

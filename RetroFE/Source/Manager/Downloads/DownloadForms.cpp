@@ -32,7 +32,7 @@ const char* const downloadEmulatorsForm = R"(
   <note bind="download:checkStatus" visibleWhen="download:supported"/>
   <value label="Last checked at" bind="download:checkedAt" visibleWhen="download:supported"/>
   <list label="Warnings" bind="download:warnings" visibleWhen="download:hasWarnings"/>
-  <file label="Add Custom Emulator" bind="download:customEmulator" pick="yes" hint="Choose its program" visibleWhen="download:picking"
+  <file label="Add Custom Emulator" bind="download:customEmulator" pick="yes" start="download:customEmulatorFolder" hint="Choose its program" visibleWhen="download:picking"
         help="An emulator you have already: choose its program file."/>
   <results columns="Version|Status" bind="download:emulators" open="download-emulator" visibleWhen="download:supported"/>
   <link label="RetroArch cores" open="download-cores" visibleWhen="download:showsCoresLink"/>
@@ -73,7 +73,7 @@ const char* const downloadEmulatorForm = R"(
 const char* const downloadCoresForm = R"(
 <form id="download-cores" title="RetroArch cores" focus="download:customCore" marked="download:justInstalled">
   <note bind="download:unsupported"/>
-  <file label="Add Custom Core" bind="download:customCore" pick="yes" filter="RetroArch cores" pattern="*.dll;*.so;*.dylib"
+  <file label="Add Custom Core" bind="download:customCore" pick="yes" start="download:customCoreFolder" filter="RetroArch cores" pattern="*.dll;*.so;*.dylib"
         hint="Choose its file" visibleWhen="download:picking" help="A core you have already: choose its file."/>
   <note value="Install RetroArch first: cores run in it." visibleWhen="download:needsRetroArch"/>
   <results bind="download:retroArchLink" open="download-emulator" visibleWhen="download:needsRetroArch"/>

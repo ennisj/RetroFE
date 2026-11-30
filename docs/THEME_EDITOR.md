@@ -41,7 +41,8 @@ layouts/<Theme>/fonts/Roboto-Regular.ttf            the bundled font and its lic
    (1920 x 1080) or portrait (1080 x 1920). Create opens its details.
 2. **Edit** opens the editor. Back (Escape) or Close returns to the details.
 3. When it looks right, **Save**, then **Use this theme**. RetroFE switches
-   to it when you close the manager.
+   to it once you leave the editor: Manage reloads RetroFE by itself, and
+   waits while the editor is open so its undo history stays.
 
 A theme needs a wheel before it can be used: without one there's nothing to
 browse with. Save always writes a splash page too (the theme's name), since
@@ -456,8 +457,8 @@ originals), and **Put back the original...** restores it (what's there then is
 kept beside it as `<page> (2).xml`; Undo brings back what you were editing).
 A page changed by another program since it was opened isn't overwritten or
 put back. If the theme is the one in use, RetroFE
-reloads when you close the manager. Undo and Redo cover every change until
-you leave.
+reloads by itself once you leave the editor (never while it's open). Undo
+and Redo cover every change until you leave.
 
 A page the widget editor wrote (it has the marker) isn't opened here: edit
 the theme in the widget editor instead.

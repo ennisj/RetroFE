@@ -122,8 +122,9 @@ public:
     void render();
 
     // True once after changes were saved that RetroFE has to reload to show:
-    // straight away for Result::reload, after the manager closes for
-    // Services::requestReload.
+    // straight away for Result::reload; for Services::requestReload and library
+    // changes, once nothing holds the automatic reload (Manager::ReloadHold) or
+    // the manager closes.
     bool takeReloadRequest();
 
     // Kiosk mode: the Settings key does nothing, and an open screen closes
@@ -193,8 +194,8 @@ private:
     std::vector<std::string> crumbs();
     bool requestClose(Manager::Leave how = Manager::Leave::Close);
 
-    // After a reload, drops restored screens whose launcher, game or system is gone
-    void dropMissingRecords();
+    // After a reload, drops restored screens whose launcher, game or system is gone; true when it did
+    bool dropMissingRecords();
     void handleResult(const Forms::Model::Result& result);
     Manager::PendingChanges pendingChanges() const;
     // The file browser (Manager/Browser): opened by Select on a folder or file
@@ -254,11 +255,20 @@ private:
     Manager::LaunchReturnWait launchReturnWait_;
     // Screens restored after a reload, checked against the library once it's read again
     bool checkRestored_ = false;
-    Uint32 lastInput_ = 0;
-    Forms::Focus restoredFocus_;
-    bool restoreFocusPending_ = false;
-    Forms::StatusKind restoredKind_ = Forms::StatusKind::Success;
     std::string restoredMessage_;
+    Forms::StatusKind restoredKind_ = Forms::StatusKind::Success;
+    Manager::Refocus refocus_;   // the restored screen's focus, applied again once the library is read
+    // Opening Manage after a reload: the providers were refreshed already, before their view was restored
+    bool refreshed_ = false;
+    // The last input of any kind (SDL ticks), for the quiet period before an automatic reload
+    Uint32 lastInput_ = 0;
+    bool reloadHeld_ = false;   // something holds the automatic reload (Manager::ReloadHold::held)
+    // Every input counts for the quiet period; a press also clears an error and keeps the focus the user chose
+    void noteInput(const SDL_Event& e);
+    void notePress();
+    // After a reload: the screens under the current one say what they're called now (a game renamed by the save)
+    void refreshTitles();
+    void finishRestore();
     void finishLaunchReturn(const LaunchRequest& request, const std::string& problem);
     void cancelLaunchReturn();
     inline static Manager::AfterReload afterReload_;   // likewise: where to go once it's back

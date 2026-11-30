@@ -584,6 +584,70 @@ static void runSystemsTests()
         checkEqual(bare.model.get("system:addName"), "My console", "typed name survives return");
     });
 
+    run("systems: a started Add a system holds the reload; after one, it still chooses the launcher installed from it", [] {
+        Fixture f("sys-add-reload");
+        // A new provider, as after RetroFE reloads: what it gets is the old one's view
+        auto reloaded = [&f](const ManagerModel::ViewState& view) {
+            auto model = std::make_unique<ManagerModel>(f.config);
+            Manager::Services services{ f.config };
+            services.library = &f.indexer;
+            services.editor = &f.editor;
+            model->addProvider(std::make_unique<Manager::SystemProvider>(services, false));
+            model->addProvider(std::make_unique<Manager::SystemProvider>(services, true));
+            model->refresh();
+            model->restoreView(view);
+            model->setScreen("system-add", {});
+            return model;
+        };
+        f.open("system-add", {});
+        const std::string first = f.model.get("system:addLauncher");
+        const std::string suggested = f.model.get("system:addName");
+        check(!first.empty() && first != "ZNew", "a launcher is chosen to start with: " + first);
+        check(!f.model.unsaved(f.model.screen()), "untouched: nothing to lose, so a reload may come");
+        f.model.set("system:addLauncher", "ZNone");
+        f.model.set("system:addLauncher", first);
+        check(!f.model.unsaved(f.model.screen()), "a choice set back to how it started is no change");
+        f.model.set("system:addName", "My console");
+        check(f.model.unsaved(f.model.screen()), "a name typed: unsaved, which holds the reload");
+        check(!f.model.leaving(f.model.screen()).empty(), "and leaving warns");
+        f.model.discard(f.model.screen());
+        check(!f.model.unsaved(f.model.screen()), "discarded");
+        checkEqual(f.model.get("system:addName"), suggested, "the name is suggested again");
+
+        // Download an emulator, from the form, makes a launcher; RetroFE reloads on the download's screen
+        f.model.setScreen("download-emulator", { { "id", "emulator-duckstation" } });
+        writeFile(f.root + "/launchers." + os() + "/ZNew.conf", "executable = duckstation-qt-x64-ReleaseLTCG.exe\n");
+        f.rescan();
+        auto after = reloaded(f.model.saveView());
+        checkEqual(after->get("system:addLauncher"), "ZNew", "back on the form after the reload: the new launcher is chosen");
+        check(!after->unsaved(after->screen()), "chosen by itself: still nothing the user set");
+
+        // Back on the form before the reload came: chosen there, and kept across it
+        f.open("system-add", {});
+        checkEqual(f.model.get("system:addLauncher"), "ZNew", "chosen without a reload too");
+        auto kept = reloaded(f.model.saveView());
+        checkEqual(kept->get("system:addLauncher"), "ZNew", "and still after one");
+
+        // Other values a button would save and an automatic reload would drop
+        f.open("system-medium", { { "id", "NES" }, { "slot", "logo" } });
+        check(!f.model.unsaved(f.model.screen()), "no file chosen for the slot");
+        f.model.set("system:mediaFile", f.root + "/new.png");
+        check(f.model.unsaved(f.model.screen()), "a file chosen, not yet used");
+        f.model.discard(f.model.screen());
+        checkEqual(f.model.get("system:mediaFile"), "", "discarded");
+        f.open("system-playlists", { { "id", "NES" } });
+        f.model.set("system:newPlaylist", "Party games");
+        check(f.model.unsaved(f.model.screen()), "a new playlist's name typed");
+        f.model.discard(f.model.screen());
+        check(!f.model.unsaved(f.model.screen()), "discarded");
+        f.open("system-add-games", { { "id", "NES" } });
+        f.model.set("system:importFrom", f.root + "/roms/NES");
+        check(f.model.unsaved(f.model.screen()), "Add games: a folder chosen, nothing copied from it yet");
+        f.model.leaving(f.model.screen());   // stops its count
+        f.model.discard(f.model.screen());
+        check(!f.model.unsaved(f.model.screen()) && f.model.get("system:importFrom").empty(), "discarded");
+    });
+
     run("systems: launcher suggestions come from the program or RetroArch's core, and keep typed fields", [] {
         Fixture f("sys-suggestions");
         writeFile(f.root + "/launchers." + os() + "/Duck.conf", "executable = %RETROFE_PATH%/emulators/DuckStation/duckstation-qt-x64-ReleaseLTCG.exe\n");

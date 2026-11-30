@@ -66,6 +66,13 @@ void Navigator::setTitle(const std::string& title)
     }
 }
 
+void Navigator::setTitle(size_t index, const std::string& title)
+{
+    if (index < frames_.size()) {
+        frames_[index].title = title;
+    }
+}
+
 bool Navigator::back()
 {
     if (!frames_.empty()) {

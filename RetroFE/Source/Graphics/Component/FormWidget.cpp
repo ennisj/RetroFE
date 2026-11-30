@@ -744,22 +744,17 @@ int FormWidget::barTargetIndex() const
 {
     // The first button that can run now, among those that can take focus; not
     // one that asks to confirm (Hide, Delete), when there is one. Not the back
-    // button unless it's alone, so the jump lands where it did before it was there.
-    if (picker_.active()) {
-        for (size_t i = 0; i < bar_.size(); ++i)
-            if (bar_[i].field == &applyField_) return static_cast<int>(i);
+    // button unless it's alone. On a picker, Apply (Forms::barJumpTarget).
+    std::vector<Forms::BarButtonState> states;
+    for (const BarButton& button : bar_) {
+        Forms::BarButtonState state;
+        state.focusable = button.enabled;
+        state.ready = button.problem.empty() && button.field->confirm.empty();
+        state.back = button.field == &backField_;
+        state.apply = button.field == &applyField_;
+        states.push_back(state);
     }
-    const bool skipBack = !barOnlyBack();
-    std::vector<int> enabled;
-    std::vector<bool> ready;
-    for (size_t i = 0; i < bar_.size(); i++) {
-        if (bar_[i].enabled && !(skipBack && bar_[i].field == &backField_)) {
-            enabled.push_back(static_cast<int>(i));
-            ready.push_back(bar_[i].problem.empty() && bar_[i].field->confirm.empty());
-        }
-    }
-    int target = Forms::barTarget(ready);
-    return target < 0 ? -1 : enabled[static_cast<size_t>(target)];
+    return Forms::barJumpTarget(states);
 }
 
 void FormWidget::focusRow(int row)
@@ -1521,10 +1516,13 @@ void FormWidget::finishEditing(bool keep)
             }
             edit_.set(std::to_string(value));
         }
-        if (picker_.active() && focusedField_->picks && !edit_.text.empty()) {
-            result_ = picker_.apply();
-            result_->pick = edit_.text;
-        } else model_->set(focusedField_->bind, edit_.text);
+        // On a picker, a file typed into "Add Custom Emulator" is picked, as a browsed one is
+        if (auto picked = picker_.typed(*focusedField_, edit_.text)) {
+            result_ = picked;
+        }
+        else {
+            model_->set(focusedField_->bind, edit_.text);
+        }
         LOG_DEBUG("Forms", focusedField_->label + " set to \"" + edit_.text + "\"");
         if (edit_.text != editOriginal_ && !focusedField_->live) {
             edited_ = true;   // the hints point at Save (when there's a bar and it can run now)
@@ -1729,8 +1727,8 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
             // Not when it's to the back button: "Back: return" says that already
             int target = barTargetIndex();
             const BarButton& button = bar_[target];
-            bool ready = button.field == &applyField_ ? button.enabled && button.problem.empty()
-                : Forms::primaryHint(*button.field, edited_, button.enabled && button.problem.empty());
+            bool ready = Forms::jumpHintReady(*button.field, edited_, button.enabled && button.problem.empty(),
+                                              button.field == &applyField_);
             if (button.field != &backField_) {
                 add("Page down: " + button.field->label, ready ? severityFont(Forms::Severity::Ok, nullptr) : nullptr, button.field->primary ? 4 : 3);
             }
@@ -2148,13 +2146,7 @@ void FormWidget::draw()
                 crumbWidths.push_back(painter_.textWidth(crumb, titleSize));
                 pathNeeds += crumbWidths.back() + separator;
             }
-            std::string detail = r.detail.empty() ? titleStatus_ : r.detail;
-            if (pathNeeds + painter_.textWidth(detail, size * noteScale) + gap > width) {
-                const std::string suffix = " changes apply after it reloads";
-                size_t at = detail.find(suffix);
-                if (at != std::string::npos) detail.replace(at, suffix.size(), " changes waiting");
-                else if (detail == "1 change applies after it reloads") detail = "1 change waiting";
-            }
+            const std::string detail = r.detail.empty() ? titleStatus_ : r.detail;
             FontManager* titleFont = severityFont(titleSeverity_, infoFont_);
             float pathWidth = width;
             if (!detail.empty()) {

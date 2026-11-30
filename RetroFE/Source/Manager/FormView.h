@@ -65,9 +65,13 @@ public:
     // asking to open a form (Result::open), if any
     std::optional<Forms::Model::Result> takeResult();
 
-public:
+    // What holds an automatic reload here (Manager::ReloadHold): a button
+    // waiting for its confirmation, a text field being typed in, a dropdown
+    // open when last drawn
     bool confirmationArmed() const { return confirm_.armed() != nullptr; }
     bool isEditing() const { return editing_ != nullptr; }
+    bool dropdownOpen() const { return dropdownOpen_; }
+
 private:
     struct Browse
     {
@@ -105,6 +109,7 @@ private:
     Forms::Picker picker_;
     std::vector<std::string> shownPicks_;     // the pick values of the rows drawn
     const Forms::Field* editing_ = nullptr;   // the text field being edited
+    bool dropdownOpen_ = false;
     std::string editBuffer_;
     std::string editOriginal_;
     std::optional<Browse> browse_;

@@ -422,7 +422,12 @@ static Test::Suite browserSuite("browser", [] {
         check(Forms::builtinForm(Browser::formId) != nullptr, "the browser's form is built in");
     });
 
-    run("browser: the starting places screen, then a folder of folders for a folder field", [] {
+    auto nesScreenOf = [](Forms::Params params, const std::string& root) {
+        params["dir"] = (fs::path(root) / "roms" / "nes").string();
+        return params;
+    };
+
+    run("browser: the starting places screen, then a folder of folders for a folder field", [&] {
         std::string root = makeInstall("browser_provider_folder");
         Fixture f(root);
         Forms::Params first = request(true, "system:addFolder", "", "", "", "zip");
@@ -446,6 +451,14 @@ static Test::Suite browserSuite("browser", [] {
         roms["dir"] = (fs::path(root) / "roms").string();
         roms["level"] = "2";
         f.show(roms);
+        checkEqual(f.model->get("browse:title"), "roms", "inside a folder, its name is the title (and its crumb)");
+        std::string titleError;
+        auto browserForm = Forms::parse(Forms::builtinForm(Browser::formId), titleError);
+        check(browserForm && f.model->titleOf(*browserForm, Manager::Screen{ Browser::formId, first }) == "Choose a folder",
+              "the places screen under it, never shown when opened with a folder: its crumb reads as it would (" + titleError + ")");
+        check(browserForm && f.model->titleOf(*browserForm, Manager::Screen{ Browser::formId, nesScreenOf(first, root) }) == "nes",
+              "another folder's screen, read without showing it");
+        checkEqual(f.model->get("browse:title"), "roms", "the current screen's is unchanged by that");
         const Forms::Row* nes = f.row("entries", "nes");
         check(nes != nullptr, "a folder is listed");
         f.provider->countAll();

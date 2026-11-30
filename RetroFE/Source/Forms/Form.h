@@ -136,6 +136,10 @@ namespace Forms
     };
 
     bool primaryHint(const Field& button, bool edited, bool ready);
+    // The "Page down: <button>" hint is in the success color when that press does
+    // what the screen is for: on a picker, Apply when it can run; else a primary
+    // button that can run after an edit (primaryHint)
+    bool jumpHintReady(const Field& button, bool edited, bool ready, bool pickerApply);
     std::vector<int> fitHints(const std::vector<float>& widths, const std::vector<int>& priorities, float width, float gap, float reserved = 0.0f);
 
     struct Form
@@ -316,6 +320,12 @@ namespace Forms
 
         // What Apply asks the manager to do (Result::pickFor and pick)
         Model::Result apply() const;
+
+        // Text typed (or entered in ImGui) into a pick="yes" file field: the
+        // file it picks, applied as one chosen in the file browser is (Apply's
+        // result, with that pick). Nothing when this isn't a picker, the field
+        // doesn't pick or nothing was typed: then the field just takes the text.
+        std::optional<Model::Result> typed(const Field& field, const std::string& text) const;
 
     private:
         std::string pickFor_;
@@ -556,6 +566,19 @@ namespace Forms
     // run now, and doesn't ask to confirm, so a jump never lands on Delete),
     // else the first. -1 when there are none.
     int barTarget(const std::vector<bool>& ready);
+
+    // The same for a whole bar (FormWidget's), each button as below: on a picker,
+    // Apply, even while it can't run, so its hint says why ("Choose one first.");
+    // else barTarget among the buttons that take focus, the back button only
+    // when it's the only one. -1 when none can.
+    struct BarButtonState
+    {
+        bool focusable = true;   // enabledWhen holds
+        bool ready = true;       // can run now, and doesn't ask to confirm
+        bool back = false;       // the back button at the bar's end
+        bool apply = false;      // a picker's Apply
+    };
+    int barJumpTarget(const std::vector<BarButtonState>& bar);
 
     // Where a bar's buttons go: left to right, gap apart, each as wide as it
     // asks, starting a new line when the next one doesn't fit in width (one

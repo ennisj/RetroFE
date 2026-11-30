@@ -122,6 +122,23 @@ namespace
         }
     };
 
+    // Serves as ServingHttp does, once let go: an install that's still running
+    // while the test moves to other screens
+    class GatedHttp : public ServingHttp
+    {
+    public:
+        std::atomic<bool> entered{ false }, release{ false };
+        bool download(const std::string& url, const std::string& file, uint64_t offset,
+                      const Progress& progress, Transfer& transfer) override
+        {
+            entered = true;
+            auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (!release && std::chrono::steady_clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            return ServingHttp::download(url, file, offset, progress, transfer);
+        }
+    };
+
     class BlockedHttp : public ServingHttp
     {
     public:
@@ -502,7 +519,7 @@ static Test::Suite downloadScreens("download screens", [] {
                    "DuckStation is installed in emulators\\DuckStation, with the launcher DuckStation.", "the message names the launcher");
         check(f.model->severity("download:message") == Forms::Severity::Ok, "as good news");
         check(fs::exists(root + "/launchers.windows/DuckStation.conf"), "launchers.windows/DuckStation.conf");
-        check(f.indexer.changesPending(), "the library is marked changed, so RetroFE reloads when Manage closes");
+        check(f.indexer.changesPending(), "the library is marked changed, so RetroFE reloads once nothing holds it");
         check(f.model->get("download:isInstalled") == "yes" && f.model->get("download:canInstall") == "no", "installed now");
         checkEqual(f.model->get("download:launcher"), "DuckStation", "its launcher");
 
@@ -790,6 +807,64 @@ static Test::Suite downloadScreens("download screens", [] {
         mame = f.row("download:emulators", "emulator-mame");
         check(mame && mame->pick.empty() && !mame->params.count("forLauncher"), "not a picker: rows open as before");
         check(custom && !Forms::isVisible(*custom, *f.model), "no Add Custom Emulator");
+    });
+
+    run("download screens: an install that finishes after its picker was left marks nothing in a later one", [] {
+        std::string root = makeRoot("download-pick-late");
+        auto http = std::make_unique<GatedHttp>();
+        GatedHttp* gate = http.get();
+        serveDuckStation(*http, duckZip("download-pick-late-server"));
+        Fixture f(root, std::move(http));
+        f.model->setScreen("emulator-new", {});
+        Forms::Params picker = { { "pickFor", "emulator:newEmulator" }, { "pickValue", "" } };
+        f.model->setScreen("download-emulators", picker);
+        check(f.waitForJob(), "checked");
+        f.model->setScreen("download-emulator", { { "id", "emulator-duckstation" }, { "forLauncher", "yes" } });
+        check(f.model->runAction("download.install").ok, "Install starts, from Add a launcher's picker");
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!gate->entered && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        check(gate->entered, "downloading");
+
+        // Back on Add a launcher (that picker is over), then Edit launcher's picker, while it still runs
+        f.model->setScreen("emulator-new", {});
+        f.model->setScreen("download-emulators", { { "pickFor", "emulator:editEmulator" }, { "pickValue", "" } });
+        gate->release = true;
+        check(f.waitForJob(), "installed meanwhile");
+        const Forms::Row* duck = f.row("download:emulators", "emulator-duckstation");
+        check(duck && duck->pick == "emulator-duckstation", "installed: it can be picked here");
+        checkEqual(f.model->get("download:justInstalled"), "", "but it isn't marked: it was installed for another picker");
+    });
+
+    run("download screens: Add Custom Emulator and Add Custom Core browse from the current program's or core's folder", [] {
+        std::string root = makeRoot("download-pick-folder");
+        writeFile(root + "/emulators/RetroArch/retroarch.exe", "program");
+        writeInstalled(root, "emulator-retroarch", "RetroArch", "1.22.2");
+        Fixture f(root, std::make_unique<ServingHttp>());
+        // A downloaded emulator is picked: the list marks it, and the browser starts in its folder
+        f.model->setScreen("download-emulators", { { "pickFor", "emulator:newEmulator" }, { "pickValue", "emulator-retroarch" } });
+        checkEqual(f.model->get("download:customEmulator"), "", "it's one of the list's: no file of one's own");
+        check(f.model->get("download:customEmulatorFolder").rfind(Utils::combinePath(root, "emulators", "RetroArch"), 0) == 0,
+              "its folder: " + f.model->get("download:customEmulatorFolder"));
+        // A program of one's own: the field shows it, and browses from where it is
+        const std::string own = Utils::combinePath(root, "mine", "mesen", "Mesen.exe");
+        f.model->setScreen("download-emulators", { { "pickFor", "emulator:newEmulator" }, { "pickValue", own } });
+        checkEqual(f.model->get("download:customEmulator"), own, "the field has it, to type over");
+        checkEqual(f.model->get("download:customEmulatorFolder"), Utils::combinePath(root, "mine", "mesen"), "and browses from its folder");
+        f.model->setScreen("download-emulators", { { "pickFor", "emulator:newEmulator" }, { "pickValue", "" } });
+        checkEqual(f.model->get("download:customEmulatorFolder"), "", "nothing chosen: the browser's places");
+        // A core as a launcher file writes it
+        f.model->setScreen("download-cores", { { "pickFor", "emulator:editCore" },
+                                               { "pickValue", "%RETROFE_PATH%/emulators/RetroArch/cores/fceumm_libretro.dll" } });
+        check(contains(f.model->get("download:customCoreFolder"), "cores") && f.model->get("download:customCoreFolder").rfind(root, 0) == 0,
+              "the core's folder, %RETROFE_PATH% written out: " + f.model->get("download:customCoreFolder"));
+        checkEqual(f.model->get("download:customCore"), "", "a core in RetroFE's cores folder is the list's");
+        std::string error;
+        auto emulators = Forms::parse(Forms::builtinForm("download-emulators"), error);
+        auto cores = Forms::parse(Forms::builtinForm("download-cores"), error);
+        const Forms::Field* customEmulator = emulators ? Forms::findField(*emulators, "download:customEmulator") : nullptr;
+        const Forms::Field* customCore = cores ? Forms::findField(*cores, "download:customCore") : nullptr;
+        check(customEmulator && customEmulator->start == "download:customEmulatorFolder"
+              && customCore && customCore->start == "download:customCoreFolder", "the fields browse from there");
     });
 
     run("download screens: Add a launcher's Core picks RetroArch's cores", [] {

@@ -132,8 +132,9 @@ public:
         bool showTitle = true;
         bool showHints = true;
         // titleDetail="info:pendingChanges": a model binding drawn at the
-        // right of the title row in infoColor, e.g. "2 changes apply when you
-        // close Manage"; nothing when empty (the default) or without a title
+        // right of the title row in infoColor, e.g. "2 changes waiting" while
+        // something holds the automatic reload; nothing when empty (the
+        // default) or without a title
         std::string titleDetail;
     };
 

@@ -296,6 +296,17 @@ Model::Result Picker::apply() const
     return result;
 }
 
+std::optional<Model::Result> Picker::typed(const Field& field, const std::string& text) const
+{
+    const std::string path = Utils::trimEnds(text);
+    if (!active() || !field.picks || field.type != FieldType::File || path.empty()) {
+        return std::nullopt;
+    }
+    Model::Result result = apply();
+    result.pick = path;
+    return result;
+}
+
 std::string backLabel(const std::string& formBack, bool drops, bool closes)
 {
     if (!formBack.empty()) {
@@ -855,6 +866,31 @@ int barTarget(const std::vector<bool>& ready)
     }
     int first = firstFocusable(ready);
     return first >= 0 ? first : 0;
+}
+
+int barJumpTarget(const std::vector<BarButtonState>& bar)
+{
+    for (size_t i = 0; i < bar.size(); i++) {
+        if (bar[i].apply) return static_cast<int>(i);
+    }
+    // Not the back button unless it's alone, so the jump lands where it did before it was there
+    const bool onlyBack = std::none_of(bar.begin(), bar.end(), [](const BarButtonState& b) { return b.focusable && !b.back; })
+        && std::any_of(bar.begin(), bar.end(), [](const BarButtonState& b) { return b.back; });
+    std::vector<int> candidates;
+    std::vector<bool> ready;
+    for (size_t i = 0; i < bar.size(); i++) {
+        if (bar[i].focusable && (onlyBack || !bar[i].back)) {
+            candidates.push_back(static_cast<int>(i));
+            ready.push_back(bar[i].ready);
+        }
+    }
+    int target = barTarget(ready);
+    return target < 0 ? -1 : candidates[static_cast<size_t>(target)];
+}
+
+bool jumpHintReady(const Field& button, bool edited, bool ready, bool pickerApply)
+{
+    return pickerApply ? ready : primaryHint(button, edited, ready);
 }
 
 int hitTest(const std::vector<HitRect>& rectangles, float x, float y)

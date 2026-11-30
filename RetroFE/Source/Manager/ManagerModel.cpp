@@ -124,6 +124,25 @@ void ManagerModel::setScreen(const std::string& form, const Forms::Params& param
     }
 }
 
+std::string ManagerModel::boundTitle(const Forms::Form& form, const Manager::Screen& screen)
+{
+    if (form.titleBind.empty()) {
+        return "";
+    }
+    // Providers read a binding for the screen they're given; this one isn't entered
+    Manager::Screen current = screen_;
+    screen_ = screen;
+    std::string title = get(form.titleBind);
+    screen_ = current;
+    return title;
+}
+
+std::string ManagerModel::titleOf(const Forms::Form& form, const Manager::Screen& screen)
+{
+    std::string title = boundTitle(form, screen);
+    return title.empty() ? form.title : title;
+}
+
 bool ManagerModel::addProvider(std::unique_ptr<Manager::Provider> provider)
 {
     if (!provider) {

@@ -202,15 +202,72 @@ static Test::Suite emulatorEdit("emulator-edit", [] {
         check(editor.restoreOriginal(file).ok && readFile(file) == retroConf, "the original can be put back");
     });
 
-    run("emulator edit: quoted RetroArch preset loads cleanly", [] {
+    run("emulator edit: a RetroArch launcher reads as RetroArch with its core, and loading changes nothing", [] {
         std::string root = makeInstall("edit-retro-preset");
-        writeFile(root + "/launchers." + os() + "/retro.conf",
-            "executable = retroarch.exe\narguments = -L \"cores/test.dll\" \"%ITEM_FILEPATH%\"\n");
+        const std::string launchers = root + "/launchers." + os() + "/";
+        // As a core download writes it (Downloads::createEmulatorLauncher), by hand with the
+        // same form, and by hand with arguments of one's own
+        writeFile(launchers + "downloaded.conf", "executable = %RETROFE_PATH%/emulators/RetroArch/retroarch.exe\n"
+                  "arguments = -L \"%RETROFE_PATH%/emulators/RetroArch/cores/fceumm_libretro.dll\" \"%ITEM_FILEPATH%\"\n");
+        writeFile(launchers + "byhand.conf", "executable = C:/Games/RetroArch/retroarch.exe\n"
+                  "arguments = -L \"cores/snes9x_libretro.dll\" \"%ITEM_FILEPATH%\"\n");
+        writeFile(launchers + "own.conf", "executable = %RETROFE_PATH%/emu/RetroArch/retroarch.exe\n"
+                  "arguments = -L cores/fceumm_libretro.dll -f \"%ITEM_FILEPATH%\"\n");
         Fixture f(root);
-        f.model->setScreen("emulator-edit", {{"id", "retro"}, {"scope", "global"}});
-        checkEqual(f.model->get("emulator:editPreset"), "retroarch", "preset detected: " + f.model->get("emulator:editArguments"));
-        checkEqual(f.model->get("emulator:editCore"), "cores/test.dll", "core detected");
-        checkEqual(f.model->actionProblem("emulator.save"), "No changes to save.", "loading is clean");
+        auto clean = [&f](const std::string& what) {
+            checkEqual(f.model->get("emulator:editIsDirty"), "no", what + ": loading isn't an edit");
+            check(!f.model->unsaved(f.model->screen()), what + ": nothing to lose, so nothing holds a reload");
+            checkEqual(f.model->actionProblem("emulator.save"), "No changes to save.", what + ": nothing to save");
+        };
+
+        f.model->setScreen("emulator-edit", { { "id", "downloaded" }, { "scope", "global" } });
+        checkEqual(f.model->get("emulator:editPreset"), "retroarch", "downloaded: the RetroArch preset");
+        checkEqual(f.model->get("emulator:editCoreText"), "fceumm_libretro.dll", "downloaded: its core, not N/A");
+        checkEqual(f.model->get("emulator:editNeedsCore"), "yes", "downloaded: Core can be chosen");
+        const std::string corePath = fs::path(root + "/emulators/RetroArch/cores/fceumm_libretro.dll").lexically_normal().make_preferred().string();
+        checkEqual(f.model->get("emulator:editCore"), corePath, "downloaded: as the cores list gives it, for the picker's mark");
+        clean("downloaded");
+        f.model->set("emulator:editCore", corePath);
+        clean("the same core picked again, written out");
+
+        // Another RetroArch: only the program changes, and the core stays
+        f.model->set("emulator:editEmulator", root + "/emu/RetroArch/retroarch.exe");
+        checkEqual(f.model->get("emulator:editPreset"), "retroarch", "another RetroArch: still RetroArch's arguments");
+        checkEqual(f.model->get("emulator:editCoreText"), "fceumm_libretro.dll", "and its core");
+        check(f.model->runAction("emulator.save").ok, "saved");
+        std::string text = readFile(launchers + "downloaded.conf");
+        check(contains(text, "emu/RetroArch/retroarch.exe") || contains(text, "emu\\RetroArch\\retroarch.exe"), "the new program: " + text);
+        check(contains(text, "arguments = -L \"%RETROFE_PATH%/emulators/RetroArch/cores/fceumm_libretro.dll\" \"%ITEM_FILEPATH%\""),
+              "the arguments untouched, as written: " + text);
+
+        // Another kind of emulator: its own arguments, and no core
+        f.model->set("emulator:editEmulator", "emulator-duckstation");
+        checkEqual(f.model->get("emulator:editPreset"), "custom", "DuckStation: its own arguments");
+        check(contains(f.model->get("emulator:editArguments"), "%ITEM_FILEPATH%") && !contains(f.model->get("emulator:editArguments"), "-L"),
+              "DuckStation's: " + f.model->get("emulator:editArguments"));
+        checkEqual(f.model->get("emulator:editCoreText"), "N/A", "no core");
+
+        f.model->setScreen("emulator-edit", { { "id", "byhand" }, { "scope", "global" } });
+        checkEqual(f.model->get("emulator:editPreset"), "retroarch", "by hand, the same form: the RetroArch preset");
+        checkEqual(f.model->get("emulator:editCore"), "cores/snes9x_libretro.dll", "its core as written");
+        checkEqual(f.model->get("emulator:editCoreText"), "snes9x_libretro.dll", "named");
+        clean("by hand");
+
+        f.model->setScreen("emulator-edit", { { "id", "own" }, { "scope", "global" } });
+        checkEqual(f.model->get("emulator:editPreset"), "custom", "arguments of one's own: custom");
+        checkEqual(f.model->get("emulator:editArguments"), "-L cores/fceumm_libretro.dll -f \"%ITEM_FILEPATH%\"", "kept as written");
+        clean("one's own");
+        f.model->set("emulator:editEmulator", root + "/emulators/RetroArch/retroarch.exe");
+        checkEqual(f.model->get("emulator:editPreset"), "custom", "another RetroArch: the arguments stay custom");
+        checkEqual(f.model->get("emulator:editArguments"), "-L cores/fceumm_libretro.dll -f \"%ITEM_FILEPATH%\"", "and as written");
+
+        // The preset read back from arguments, for both Edit and a copy
+        std::string core;
+        checkEqual(Emulators::presetOfArguments("\"%ITEM_FILEPATH%\"", core), "file", "the game's file");
+        checkEqual(Emulators::presetOfArguments("%ITEM_NAME% -rompath \"%ITEM_DIRECTORY%.\"", core), "mame", "MAME's");
+        checkEqual(Emulators::presetOfArguments("-L \"a.dll\" \"%ITEM_FILEPATH%\"", core) + "|" + core, "retroarch|a.dll", "RetroArch's, with the core");
+        checkEqual(Emulators::presetOfArguments("-L \"a.dll\" \"b\" \"%ITEM_FILEPATH%\"", core) + "|" + core, "custom|", "two files: custom");
+        checkEqual(Emulators::presetOfArguments("-L a.dll \"%ITEM_FILEPATH%\"", core), "custom", "unquoted: custom, as written");
     });
 
     run("emulator edit: the edit screen saves, resets and puts back the original", [] {
@@ -341,7 +398,10 @@ static Test::Suite emulatorEdit("emulator-edit", [] {
               "the rename screen takes the launcher screen's place");
         f.model->setScreen("emulator-rename", { { "id", "retro" }, { "scope", "global" } });
         checkEqual(f.model->get("emulator:canRename"), "no", "nothing typed");
+        check(!f.model->unsaved(f.model->screen()), "nothing typed: nothing to lose");
         f.model->set("emulator:renameTo", "notepad");
+        check(f.model->unsaved(f.model->screen()) && contains(f.model->leaving(f.model->screen()), "renamed"),
+              "a new name typed is unsaved (it holds the reload), and leaving says it hasn't been renamed");
         check(contains(f.model->get("emulator:renameProblem"), "already"), "a taken name is said at once");
         f.model->set("emulator:renameTo", "NES RetroArch");
         checkEqual(f.model->get("emulator:canRename"), "yes", "can rename");
@@ -350,6 +410,7 @@ static Test::Suite emulatorEdit("emulator-edit", [] {
         check(renamed.ok && renamed.open == "emulator" && renamed.replace && renamed.params["id"] == "NES RetroArch",
               "the launcher's screen comes back under its new name: " + renamed.message);
         check(contains(f.model->get("emulator:renameIntro"), "Type"), "the name is cleared");
+        check(!f.model->unsaved(f.model->screen()), "renamed: nothing left to lose");
         f.indexer.wait(10000);
         f.model->setScreen("emulator", renamed.params);
         checkEqual(f.model->get("emulator:name"), "NES RetroArch", "found once the index has it");
