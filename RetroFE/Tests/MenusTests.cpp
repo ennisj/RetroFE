@@ -385,10 +385,22 @@ static void runMenusTests()
         rig.model->discard(rig.model->screen());
         check(!unsaved() && rig.get("newFile").empty(), "discarded");
 
-        // The collection chosen to add on Entries is view state, carried across a reload
-        rig.set("addEntry", "SNES");
-        auto view = rig.model->saveView();
-        check(view.count("menu") && view["menu"].count("addEntry") && view["menu"]["addEntry"] == "SNES", "saved with the view");
+        // The collection chosen to add on Entries, not yet added: a draft (never view state)
+        rig.screen("menu-entries", { { "id", "Main" } });
+        const std::string first = rig.get("addEntry");
+        check(!unsaved(), "nothing chosen");
+        rig.set("addEntry", first);
+        check(!unsaved(), "the one it showed: no change");
+        auto addable = rig.model->options("menu:addable");
+        std::string other;
+        for (const auto& option : addable) if (option.first != first) { other = option.first; break; }
+        if (!other.empty()) {
+            rig.set("addEntry", other);
+            check(unsaved(), "another collection chosen, not yet added: unsaved, so a reload waits");
+            check(rig.run("addEntry").ok, "added");
+            check(!unsaved(), "added: nothing left to lose");
+        }
+        check(rig.model->saveView()["menu"].count("addEntry") == 0, "kept out of the view state");
     });
 
     run("menus: a top menu that doesn't exist yet", [] {

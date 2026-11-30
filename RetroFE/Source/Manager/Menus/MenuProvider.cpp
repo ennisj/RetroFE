@@ -119,11 +119,8 @@ const std::string& MenuProvider::deleteProblem(const std::string& name)
 
 Forms::Params MenuProvider::saveView() const
 {
-    // The search, and the collection or system chosen to add (Entries, Sources)
     return {
-        { "query", query_ },
-        { "addEntry", addEntry_ },
-        { "addSource", addSource_ }
+        { "query", query_ }
     };
 }
 
@@ -131,12 +128,6 @@ void MenuProvider::restoreView(const Forms::Params& state)
 {
     if (auto found = state.find("query"); found != state.end()) {
         query_ = found->second;
-    }
-    if (auto found = state.find("addEntry"); found != state.end()) {
-        addEntry_ = found->second;
-    }
-    if (auto found = state.find("addSource"); found != state.end()) {
-        addSource_ = found->second;
     }
 }
 
@@ -147,6 +138,7 @@ void MenuProvider::refresh()
     query_.clear();
     addEntry_.clear();
     addSource_.clear();
+    addStart_.clear();
     newName_.clear();
     newParent_.clear();
     newSource_.clear();
@@ -666,6 +658,12 @@ bool MenuProvider::unsaved(const Screen& screen)
     if (screen.form == "menu-medium") {
         return !newFile_.empty();   // a file chosen, not yet used
     }
+    // A collection or system chosen to add, not yet added (a draft, kept out of the view state)
+    if (screen.form == "menu-entries" || screen.form == "menu-sources") {
+        const std::string key = screen.form == "menu-entries" ? "addEntry" : "addSource";
+        auto start = addStart_.find(key);
+        return start != addStart_.end() && get(key, screen) != start->second;
+    }
     return screen.form == "menu-info" && edits_.isDirty();
 }
 
@@ -683,6 +681,14 @@ void MenuProvider::discard(const Screen& screen)
     }
     if (screen.form == "menu-medium") {
         newFile_.clear();
+    }
+    if (screen.form == "menu-entries") {
+        addEntry_.clear();
+        addStart_.erase("addEntry");
+    }
+    if (screen.form == "menu-sources") {
+        addSource_.clear();
+        addStart_.erase("addSource");
     }
 }
 
@@ -1101,6 +1107,9 @@ void MenuProvider::set(const std::string& key, const std::string& value, const S
     if (screen.form == "menu-new" && (key == "newKind" || key == "newName" || key == "newParent" || key == "newSource")
         && !newStart_.count(key)) {
         newStart_[key] = get(key, screen);   // how it started, the first time it's set
+    }
+    if ((key == "addEntry" || key == "addSource") && !addStart_.count(key)) {
+        addStart_[key] = get(key, screen);
     }
     if (key == "query") {
         query_ = value;
@@ -1538,6 +1547,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
         result = finish(editor.addMenuChild(idx, name, child), "menus");
         if (result.ok) {
             addEntry_.clear();
+            addStart_.erase("addEntry");
         }
         return result;
     }
@@ -1585,6 +1595,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
         result = finish(editor.addSubSource(idx, name, source), "menus");
         if (result.ok) {
             addSource_.clear();
+            addStart_.erase("addSource");
         }
         return result;
     }

@@ -775,6 +775,20 @@ Your UI notes 1–8 after testing round 45, and your answers to three questions.
   beside them (hub links) use the whole row instead of being cut at the label column.
 - **How it was built:** Codex did 46a and 46d; it quit early on 46b and 46c, which Claude Opus built
   in the worktree, tested in the worker.
+- **Fixes from the review of round 46 (46e):** the reload waits for 1.5 s without input of any kind
+  (keys, pads, mouse, touch, typing), so quick repeated saves give one; it's also held by the theme
+  or layout editor, an error message (until the next press or another screen), an open dropdown or
+  an armed confirmation, and goes ahead by itself once that clears. "N changes waiting" shows only
+  while it's held. Started add/new forms count as unsaved (Add a system, New menu, New theme, Rename
+  launcher), as do a file chosen for a media slot, a new playlist's name and a folder chosen on Add
+  games; Add a system still chooses the launcher installed from it after a reload (view state).
+  The status is carried as the success or note it was (StatusKind has no warning kind: an error
+  holds the reload instead). Searches and filters come back; focus on a results row is applied again
+  once the library is read, unless the user pressed something. Pickers: Page Down goes to Apply; a
+  typed path is picked; Add Custom Emulator/Core browse from the current file's folder; an install
+  only marks its row on the picker it started from. Edit launcher (and a copy) reads the RetroArch,
+  file and MAME presets back from the arguments. Messages say "RetroFE reloads to show it" rather
+  than "when you close Manage". Codex made a partial pass; Claude Opus completed and corrected it.
 
 ### M55. Round 45: fixes from the review of rounds 42–44 — Decided (2026-11-29)
 An adversarial review (Claude Fable 5.1, your yes) of rounds 42–44; its findings checked against the
