@@ -240,10 +240,9 @@ namespace Forms
             bool info = false;
 
             // RetroFE has to reload to show the change: the manager closes and
-            // RetroFE reloads now. To reload once the user closes the manager
-            // instead, providers call Services::requestReload. With open set,
+            // RetroFE reloads now. For a reload when it is safe, providers call Services::requestReload. With open set,
             // Manage opens again on that form (with params) once RetroFE is
-            // back, showing the message there (the hub's "Apply changes now").
+            // back, showing the message there.
             bool reload = false;
 
 

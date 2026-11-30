@@ -15,7 +15,7 @@
  */
 #pragma once
 
-#include "../Forms/Form.h"
+#include "Navigator.h"
 #include <optional>
 #include <string>
 
@@ -25,9 +25,7 @@ namespace Manager
     // static, since RetroFE reloads by starting again; RetroFE polls it).
     // Kept free of SDL so the rules are tested:
     //
-    //   reopen()    Result::reload with open: once RetroFE is back up,
-    //               Manage opens on that form with the message ("Apply
-    //               changes now" returns to the hub)
+    //   reopen()    Once RetroFE is back up, open the saved stack and message
     //   reloading() the reload is starting: it's kept for the RetroFE
     //               that comes back up
     //   shutdown()  RetroFE is going away: dropped unless reloading()
@@ -39,6 +37,7 @@ namespace Manager
             std::string form;
             Forms::Params params;
             std::string message;
+            std::vector<Navigator::Frame> frames = {};
         };
 
         void reopen(const Screen& screen) { reopen_ = screen; }

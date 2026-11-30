@@ -940,7 +940,7 @@ bool RetroFE::run()
 				currentPage_->onNewItemSelected();
 				currentPage_->reallocateMenuSpritePoints();  // Update playlist menu
 
-				// Back from "Apply changes now": Manage again, where it was;
+				// Back from an automatic reload: Manage again, where it was;
 				// nothing set up yet: start in the manager
 				if (manager_.reopenAfterReload())
 				{

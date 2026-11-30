@@ -21,17 +21,18 @@
 
 namespace Manager
 {
-    // Saved changes RetroFE shows only after it reloads (when Manage closes,
-    // or "Apply changes now" on the hub), for the "changes waiting" line on
-    // every Manage screen (info:pendingChanges). Unsaved edits on a screen
-    // don't count: they aren't changes yet.
-    //
+    // Saved changes waiting for an automatic reload. Unsaved edits do not count.
     // What counts as one change:
     //   - each different thing the library was told changed
     //     (Indexer::changed("game metadata"), "systems: Arcade", ...): saving the
     //     same screen twice is still one change
     //   - a library change with no description, when there's none with one
     //   - Services::requestReload (e.g. "Use this theme"), once
+    inline bool mayReloadNow(bool pending, bool unsaved, bool busy)
+    {
+        return pending && !unsaved && !busy;
+    }
+
     struct PendingChanges
     {
         std::vector<std::string> library;   // Indexer::pendingChanges()
@@ -69,7 +70,7 @@ namespace Manager
                           : std::to_string(n) + " changes apply when you close Manage";
         }
 
-        // What the hub says once RetroFE is back after "Apply changes now"
+        // What the reopened screen says once RetroFE is back
         static std::string appliedText(size_t n)
         {
             return n == 1 ? "Applied 1 change." : "Applied " + std::to_string(n) + " changes.";

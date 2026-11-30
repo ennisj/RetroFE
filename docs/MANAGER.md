@@ -139,15 +139,11 @@ Systems, Videos, Launchers and Themes.
   **Add your first system**. Creating the launcher from the hub returns there
   and focuses the first system link. The launcher link disappears once any global, collection
   or local launcher exists. The welcome and system link disappear once a system exists.
-- Changes Manage saves show after RetroFE reloads, when you close Manage.
-  Every screen says how many are waiting at the right of its title ("2
-  changes apply when you close Manage"): each different thing saved counts
-  once (saving the same screen twice, or adding then deleting the same
-  system, is one change), plus a theme to switch
-  to. Unsaved edits don't count.
-- While changes are waiting, **Apply changes now** at the top of Manage
-  reloads RetroFE straight away and opens Manage again ("Applied 2
-  changes.").
+- Saved changes that need a reload are applied automatically. Manage returns
+  to the same screen, breadcrumb trail and focus, with an Applied message.
+  If a screen has unsaved edits or a job is running, the reload waits until
+  those edits are saved or discarded and the job finishes. The title shows
+  how many changes are waiting; closing Manage also applies them.
 
 After an action, focus stays where it was. When the button you pressed goes
 away (Hide this game, Install, Undo changes), it moves to the nearest other
@@ -1104,7 +1100,7 @@ Actions:
 |--------|------|
 | `settings.save` | Writes the changed settings |
 | `collection.create` | Creates a system (collection) from `draft:name`, `draft:romPath`, `draft:extensions`, `draft:executable` and `draft:arguments` |
-| `changes.apply` | Reloads RetroFE now, then opens this screen again |
+| `changes.apply` | Reloads RetroFE now, then opens the hub again (legacy action) |
 | `open.<form>` | Opens a screen with this screen's parameters, like a `link`, e.g. `open.controls` |
 | `back` | Returns to the previous screen, e.g. for a Done button |
 

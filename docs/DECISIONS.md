@@ -483,7 +483,7 @@ From [UX-REVIEW.md](UX-REVIEW.md) section 6; the recommended option each time.
 - **Save stays per screen (M5) but is pinned** at the bottom of the panel,
   with a mapped button that jumps to it [saving when leaving a screen; live
   writes like One Saucier].
-- **"Apply changes now" on the Manage hub**, plus a "changes waiting"
+- **"Apply changes now" on the Manage hub** (superseded in round 46d by automatic reload when safe), plus a "changes waiting"
   indicator on every Manage screen, besides applying when Manage closes
   [only on close; a reload after every save].
 - **Manage gets a two-pane look in Aeon Nox:** the list on the left; help,

@@ -79,6 +79,7 @@ public:
 
     // Every frame while the manager is open
     void update(float dt);
+    bool backgroundWork() const;
 
     unsigned generation() override;
 

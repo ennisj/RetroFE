@@ -140,8 +140,7 @@ public:
     void returnFromLaunch(const LaunchRequest& request, const std::string& problem);
 
     // Once RetroFE is back up after a reload an action asked for with
-    // Result::open ("Apply changes now"): opens Manage on that screen with
-    // the action's message. False (nothing opened) otherwise.
+    // Restore Manage after a reload, with its message. False if none is waiting.
     bool reopenAfterReload();
 
     // The page RetroFE draws collections with ("layout", or a randomLayout one
@@ -194,6 +193,8 @@ private:
     std::vector<std::string> crumbs();
     bool requestClose(Manager::Leave how = Manager::Leave::Close);
 
+    // After a reload, drops restored screens whose launcher, game or system is gone
+    void dropMissingRecords();
     void handleResult(const Forms::Model::Result& result);
     Manager::PendingChanges pendingChanges() const;
     // The file browser (Manager/Browser): opened by Select on a folder or file
@@ -251,6 +252,9 @@ private:
     inline static Manager::LaunchQueue launches_;
     std::optional<std::pair<LaunchRequest, std::string>> launchReturn_;
     Manager::LaunchReturnWait launchReturnWait_;
+    // Screens restored after a reload, checked against the library once it's read again
+    bool checkRestored_ = false;
+    std::string restoredMessage_;
     void finishLaunchReturn(const LaunchRequest& request, const std::string& problem);
     void cancelLaunchReturn();
     inline static Manager::AfterReload afterReload_;   // likewise: where to go once it's back

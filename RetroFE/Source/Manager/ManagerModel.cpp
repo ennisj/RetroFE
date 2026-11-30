@@ -186,6 +186,14 @@ void ManagerModel::update(float dt)
     }
 }
 
+bool ManagerModel::backgroundWork() const
+{
+    for (const auto& entry : providers_) {
+        if (entry.second->backgroundWork()) return true;
+    }
+    return false;
+}
+
 unsigned ManagerModel::generation()
 {
     unsigned sum = 0;

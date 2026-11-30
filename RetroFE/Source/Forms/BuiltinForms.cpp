@@ -71,7 +71,6 @@ const char* const manageForm = R"(
   <link label="Add your first launcher/emulator" open="emulator-new" visibleWhen="!info:hasLaunchers"/>
   <results bind="system:firstGames" open="system-add-games" visibleWhen="system:hasFirstEmptySystem"/>
   <link label="Add your first system" open="system-add" visibleWhen="!system:hasSystems"/>
-  <button label="Apply changes now" action="changes.apply" visibleWhen="info:hasPendingChanges"/>
   <link label="Games" open="games"
         help="Find a game to change its title and details, art and video, how it starts, its saves and playlists, or to start or hide it."/>
   <link label="Menus" open="menus" help="The menus Browse shows: what each one lists, in what order, and their art."/>

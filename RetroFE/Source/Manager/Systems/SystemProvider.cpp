@@ -2608,3 +2608,8 @@ void SystemProvider::updateImport()
 }
 
 }
+
+bool Manager::SystemProvider::backgroundWork() const
+{
+    return import_.status().running;
+}

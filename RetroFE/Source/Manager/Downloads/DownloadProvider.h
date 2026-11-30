@@ -103,6 +103,7 @@ namespace Manager
         void enter(const Screen& screen) override;
         std::string leaving(const Screen& screen) override;
         void update(float dt) override;
+        bool backgroundWork() const override { return busy(); }
         unsigned generation() const override { return generation_; }
 
         std::string get(const std::string& key, const Screen& screen) override;

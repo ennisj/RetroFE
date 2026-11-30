@@ -125,7 +125,7 @@ static Test::Suite manageHub("manage hub", [] {
         pending.library = { "added Arcade" };
         pending.libraryFlag = true;
         checkEqual(model.get("info:pendingChanges"), "1 change applies when you close Manage", "shown on every screen");
-        checkEqual(model.get("info:hasPendingChanges"), "yes", "the hub's Apply row shows");
+        checkEqual(model.get("info:hasPendingChanges"), "yes", "pending changes are exposed");
         checkEqual(model.actionProblem("changes.apply"), "", "can apply");
 
         Forms::Model::Result applied = model.runAction("changes.apply");
@@ -134,17 +134,33 @@ static Test::Suite manageHub("manage hub", [] {
         checkEqual(applied.message, "Applied 1 change.", "and says so there");
     });
 
+    run("automatic reload waits for safe conditions", [] {
+        for (int pending = 0; pending != 2; ++pending)
+            for (int unsaved = 0; unsaved != 2; ++unsaved)
+                for (int busy = 0; busy != 2; ++busy)
+                    check(Manager::mayReloadNow(pending, unsaved, busy) == (pending && !unsaved && !busy), "reload rule");
+    });
+
     run("hub: after a reload RetroFE reopens Manage, once", [] {
         Manager::AfterReload after;
         Manager::AfterReload::Screen screen;
         check(!after.takeReopen(screen), "nothing asked");
 
-        after.reopen({ "manage", {}, "Applied 2 changes." });
+        Navigator nav;
+        nav.open("manage");
+        Forms::Focus focus;
+        focus.field = 3;
+        focus.item = "chosen";
+        nav.push("detail", {{"id", "abc"}}, focus);
+        auto frames = nav.frames();
+        frames.back().focus.field = 7;
+        frames.back().focus.scroll = 24.0f;
+        after.reopen({ "detail", {{"id", "abc"}}, "Applied 2 changes.", frames });
         after.reloading();
         check(!after.takeReopen(screen), "not before the reload");
         after.shutdown();   // the old RetroFE goes away
         after.started();    // the new one comes up
-        check(after.takeReopen(screen) && screen.form == "manage" && screen.message == "Applied 2 changes.", "Manage again, with the message");
+        check(after.takeReopen(screen) && screen.form == "detail" && screen.message == "Applied 2 changes." && screen.frames.size() == 2 && screen.frames[0].form == "manage" && screen.frames[1].params.at("id") == "abc" && screen.frames[0].focus.field == 3 && screen.frames[0].focus.item == "chosen" && screen.frames[1].focus.field == 7 && screen.frames[1].focus.scroll == 24.0f, "Manage again, with the message");
         check(!after.takeReopen(screen), "only once");
 
         Manager::AfterReload quitting;

@@ -21,6 +21,7 @@
 #include "FileDialog.h"
 #include "Setup.h"
 #include "Browser/BrowserProvider.h"
+#include "Emulators/Launchers.h"
 #include "Controls/app/PadInputs.h"
 #include "Themes/ThemeProvider.h"
 #include "Themes/app/ThemeEditorScreen.h"
@@ -459,10 +460,21 @@ bool ManagerUI::reopenAfterReload()
     if (!context_ || locked_ || !afterReload_.takeReopen(screen)) {
         return false;
     }
-    // The hub as the first screen, so Back goes there from a deeper one
-    open("manage");
-    if (open_ && screen.form != "manage") {
-        push(screen.form, screen.params);
+    if (!screen.frames.empty()) {
+        // The same screens as before the reload, at once; those whose record
+        // is gone are dropped once the library has been read again (update)
+        auto frames = screen.frames;
+        while (!frames.empty() && !nav_.restore(frames, [this](const Navigator::Frame& frame) { return form(frame.form) != nullptr; })) {
+            frames.pop_back();
+        }
+        if (!frames.empty()) show();
+        else open("manage");
+        checkRestored_ = open_ && library_;
+        restoredMessage_ = screen.message;
+    }
+    else {
+        open("manage");
+        if (open_ && screen.form != "manage") push(screen.form, screen.params);
     }
     if (open_) {
         setStatus(screen.message, Forms::StatusKind::Success);
@@ -1203,6 +1215,70 @@ void ManagerUI::update(float dt)
     }
     else {
         view_.update(window_, model_);
+    }
+    if (checkRestored_ && Manager::LaunchReturnWait::ready(library_ && library_->index(),
+        library_ && library_->status().state == Library::Indexer::State::Building)) {
+        checkRestored_ = false;
+        dropMissingRecords();
+    }
+    // Saved changes are applied (RetroFE reloads, and Manage comes back here)
+    // once nothing would be lost or cut short by it
+    if (open_ && nav_.current() && Manager::mayReloadNow(pendingChanges().needsReloadOnClose(),
+            unsaved(true) || (screen_ && !screen_->leaving().empty()) || (widget_ && widget_->isEditing()),
+            model_.backgroundWork() || (screen_ && screen_->backgroundWork()) || browserOpening_ || systemPick_
+                || launchReturn_ || capture_.state() != Manager::InputCapture::State::Idle
+                || (library_ && library_->status().state == Library::Indexer::State::Building))) {
+        auto frames = nav_.frames();
+        frames.back().focus = widget_ ? widget_->focus() : view_.focus();
+        const auto& current = frames.back();
+        afterReload_.reopen({ current.form, current.params,
+            Manager::PendingChanges::appliedText(pendingChanges().count()), frames });
+        close();
+    }
+}
+
+void ManagerUI::dropMissingRecords()
+{
+    // A screen about a launcher, game or system that the saved change removed
+    // (or renamed away) goes, with those opened from it
+    auto index = library_ ? library_->index() : nullptr;
+    if (!index || !open_) {
+        return;
+    }
+    auto exists = [&index](const Navigator::Frame& frame) {
+        if (frame.form == "emulator" || frame.form.compare(0, 9, "emulator-") == 0) {
+            Library::LauncherScope scope;
+            const std::string id = paramOf(frame, "id");
+            return id.empty() || frame.form == "emulator-new"
+                || (Emulators::parseScope(paramOf(frame, "scope"), scope) && index->findLauncher(scope, id) >= 0);
+        }
+        if (frame.form == "game" || frame.form.compare(0, 5, "game-") == 0) {
+            const std::string collection = paramOf(frame, "collection");
+            const std::string id = paramOf(frame, "id");
+            return id.empty() || index->findGame(collection, id) >= 0 || index->findHiddenGame(collection, id) >= 0;
+        }
+        if (frame.form == "system" || frame.form == "video" || frame.form.compare(0, 7, "system-") == 0
+            || frame.form.compare(0, 6, "video-") == 0) {
+            const std::string id = paramOf(frame, "id");
+            return id.empty() || index->findCollection(id) >= 0;
+        }
+        return true;
+    };
+    std::vector<Navigator::Frame> frames = nav_.frames();
+    auto missing = std::find_if(frames.begin(), frames.end(), [&](const Navigator::Frame& frame) { return !exists(frame); });
+    if (missing == frames.end()) {
+        return;
+    }
+    frames.erase(missing, frames.end());
+    if (frames.empty()) {
+        open("manage");
+    }
+    else {
+        nav_.restore(frames, [](const Navigator::Frame&) { return true; });
+        show();
+    }
+    if (open_) {
+        setStatus(restoredMessage_, Forms::StatusKind::Success);
     }
 }
 
