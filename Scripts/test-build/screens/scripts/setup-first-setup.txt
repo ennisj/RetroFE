@@ -9,33 +9,31 @@ shot first-start
 # BuiltinForms manage: the first link is "Add your first launcher/emulator".
 key Return
 wait 1
-# EmulatorsForms emulator-new: Download an emulator (a link), Name (focused),
-# Program, Arguments, Core (once a RetroArch preset is chosen), Working folder,
-# Restarts RetroFE, Runs (a value, not focusable), Create launcher.
-shot add-launcher
-key Up
-# DownloadForms download-emulators: the six emulators are listed at once; the
-# check for releases that follows reads GitHub, so what it says varies on CI.
-key Return
-wait 3
-shot download-emulators
-# Back to Add a launcher (leaving stops the check), then Down to Name. Select
-# on a text field opens the on-screen keyboard; posted WM_CHAR arrives as
+# EmulatorsForms emulator-new: Name (focused), Emulator, Core (a link, greyed
+# out and "N/A" until the emulator is RetroArch), Arguments, Working folder,
+# Restarts RetroFE, Runs (a value, not focusable), Create launcher. Select on
+# a text field opens the on-screen keyboard; posted WM_CHAR arrives as
 # SDL_TEXTINPUT; Select again closes it.
-key Escape
-wait 1
-key Down
+shot add-launcher
 key Return
 type NES
 key Return
 wait 1
 shot launcher-name
+# Emulator opens DownloadForms download-emulators as a picker: Add Custom
+# Emulator (focused, the form's focus=) above the six emulators, listed at
+# once; the check for releases that follows reads GitHub, so what it says
+# varies on CI. The fake RetroArch has no download record, so it isn't
+# installed there: it's added as a custom emulator.
+key Down
+key Return
+wait 3
+shot download-emulators
 # Every browser (BrowserForms file-browser) opens on its places list, which
 # loads in two steps: the drives first, then RetroFE's folder, recent folders,
 # Downloads and Desktop above them, with focus kept on the row it had. So wait,
 # then Left twice (a page up within a results list, FormWidget::pageResults) to
 # reach the top row, RetroFE's folder.
-key Down
 key Return
 wait 3
 key Left x2
@@ -44,6 +42,8 @@ shot program-places
 # A file browser has no "Use this folder": .., then folders and matching files
 # by name. RetroFE's folder: .., downloads, emulators -> Down x2. emulators:
 # .., RetroArch -> Down. RetroArch: .., cores, info, retroarch.exe -> Down x3.
+# Choosing it applies the picker: back on Add a launcher, Emulator reads
+# RetroArch and the RetroArch arguments are chosen, so Core can be chosen.
 key Return
 wait 2
 key Down x2
@@ -56,19 +56,20 @@ key Down x3
 key Return
 wait 2
 shot program-chosen
-# Arguments: Right picks the RetroArch preset (-L core), which shows Core
+# Core opens DownloadForms download-cores as a picker: Add Custom Core
+# (focused) above "Install RetroArch first" and the RetroArch row
 key Down
-key Right
-wait 1
-shot retroarch-preset
-key Down
+key Return
+wait 2
+shot cores-picker
 key Return
 wait 3
 key Left x2
 wait 1
 shot core-places
 # RetroFE's folder -> emulators (Down x2) -> RetroArch (Down) -> cores (Down)
-# -> .., fceumm_libretro.dll (Down)
+# -> .., fceumm_libretro.dll (Down): the core file is picked, back on Add a
+# launcher
 key Return
 wait 2
 key Down x2
@@ -84,12 +85,14 @@ key Down
 key Return
 wait 2
 shot core-chosen
-# From Core: Working folder, Restarts RetroFE, Create launcher
-key Down x3
+# From Core: Arguments, Working folder, Restarts RetroFE, Create launcher
+key Down x4
 wait 1
 shot create-focused
 key Return
-wait 2
+wait-file launchers.windows/NES.conf 10 fceumm_libretro.dll
+expect-file launchers.windows/NES.conf retroarch.exe
+wait 1
 shot launcher-created
 # Create returns to the hub (focus on "Add your first system"); open Launchers
 # to show the new launcher. Hub rows (BuiltinForms manage, after a launcher

@@ -46,6 +46,15 @@
 //   download-cores      RetroArch's cores, filtered by system (download:coreSystem)
 //   download-core       one core (param core, e.g. genesis_plus_gx)
 //
+// Add a launcher (and Edit launcher) open the lists as pickers (param
+// pickFor, Forms::Picker): installed emulators and cores can be picked (an
+// emulator's package id; a core's file path, as the launcher's Core holds
+// it), "Add Custom Emulator" / "Add Custom Core" choose a file instead, and
+// the RetroArch cores links go. Their rows open the emulator or core with
+// forLauncher=yes, where an install makes no launcher of its own (the
+// launcher being added is the one) but is recorded as any other; back on
+// the list it's marked (justInstalled).
+//
 // The service's calls are synchronous, so each runs as a job on a worker
 // thread, one at a time; the screens read what it reports, and generation()
 // bumps so they redraw. Leaving the screen a job was started on stops it
@@ -61,7 +70,8 @@
 //   installed, available, size, source, launcher, checks, checksumNote,
 //   progress, message, folder, isInstalled, canInstall, canUpdate,
 //   coreSystem (choice, options coreSystems), coresStatus, coreWarnings
-//   (list), hasCoreWarnings
+//   (list), hasCoreWarnings, picking, showsCoresLink, showsCores,
+//   justInstalled, customEmulator / customCore (the pick="yes" file fields)
 // Rows: emulators, cores, retroArchLink
 // Actions: check, checkCores, install, update, remove, stop
 namespace Manager
@@ -124,7 +134,8 @@ namespace Manager
         void start(Job job, const std::string& target, const Screen& screen);
         void stopJob();
         void collect();   // the worker is done: join it, mark the library changed
-        void work(Downloads::Service& service, Job job, const std::string& target);
+        // makeLauncher: an install makes its own launcher (not when it's for Add a launcher)
+        void work(Downloads::Service& service, Job job, const std::string& target, bool makeLauncher);
         void finish(const std::string& id, const Downloads::Outcome& outcome);
         void listNow();
 
@@ -156,6 +167,7 @@ namespace Manager
         uint64_t done_ = 0, total_ = 0;
         bool libraryChanged_ = false;
         std::string changedWhat_;
+        std::string justInstalled_;   // package id installed for Add a launcher, until a screen not of these opens
         std::atomic<bool> finished_{ false };
         std::atomic<unsigned> generation_{ 0 };
 

@@ -97,18 +97,18 @@ const char* const emulatorUsersForm = R"(
 )";
 
 // A new launcher: param:name prefills the name, param:from copies a launcher.
-// First, downloading one (Manager/Downloads), which makes its launcher too.
+// Emulator and Core pick from the download lists (Manager/Downloads), where
+// one can be installed first, or a file of one already there.
 const char* const emulatorNewForm = R"(
 <form id="emulator-new" title="Add a launcher" focus="emulator:newName">
-  <link label="Download an emulator" open="download-emulators"
-        help="RetroArch, MAME, DuckStation and others: RetroFE downloads it into its emulators folder and makes the launcher."/>
   <note bind="emulator:newIntro" panel="yes"/>
   <text label="Name" bind="emulator:newName" hint="e.g. RetroArch SNES"
         help="Systems and games ask for it by this name, spelt exactly."/>
-  <file label="Program" bind="emulator:newExecutable" hint="Not chosen yet"/>
+  <link label="Emulator" open="download-emulators" pickFor="emulator:newEmulator" status="emulator:newEmulatorText"
+        help="RetroArch, MAME, DuckStation and others, downloaded into RetroFE's emulators folder, or one you have already."/>
+  <link label="Core" open="download-cores" pickFor="emulator:newCore" status="emulator:newCoreText" enabledWhen="emulator:needsCore"
+        help="The RetroArch core that runs the games."/>
   <choice label="Arguments" bind="emulator:newPreset" options="emulator:presets"/>
-  <file label="Core" bind="emulator:newCore" filter="RetroArch cores" pattern="*.dll;*.so;*.dylib" hint="Not chosen yet"
-        visibleWhen="emulator:needsCore"/>
   <text label="Custom arguments" bind="emulator:newArguments" hint="e.g. &quot;%ITEM_FILEPATH%&quot;" visibleWhen="emulator:isCustom"
         help="%ITEM_FILEPATH% is the game's file, %ITEM_NAME% its name, %ITEM_DIRECTORY% its folder (ending in a separator: in quotes, write &quot;%ITEM_DIRECTORY%.&quot;)."/>
   <folder label="Working folder" bind="emulator:newWorkingFolder" hint="The program's folder"/>
@@ -124,10 +124,11 @@ const char* const emulatorEditForm = R"(
   <note bind="emulator:problem"/>
   <note bind="emulator:editIntro" panel="yes"/>
   <section label="Launcher" visibleWhen="emulator:editIsReady">
-    <file label="Program" bind="emulator:editExecutable" hint="Not chosen yet"/>
+    <link label="Emulator" open="download-emulators" pickFor="emulator:editEmulator" status="emulator:editEmulatorText"
+          help="RetroArch, MAME, DuckStation and others, downloaded into RetroFE's emulators folder, or one you have already."/>
+    <link label="Core" open="download-cores" pickFor="emulator:editCore" status="emulator:editCoreText" enabledWhen="emulator:editNeedsCore"
+          help="The RetroArch core that runs the games."/>
     <choice label="Arguments" bind="emulator:editPreset" options="emulator:presets"/>
-    <file label="Core" bind="emulator:editCore" filter="RetroArch cores" pattern="*.dll;*.so;*.dylib" hint="Not chosen yet"
-          visibleWhen="emulator:editNeedsCore"/>
     <text label="Custom arguments" bind="emulator:editArguments" hint="None" visibleWhen="emulator:editIsCustom"
           help="%ITEM_FILEPATH% is the game's file, %ITEM_NAME% its name, %ITEM_DIRECTORY% its folder (ending in a separator: in quotes, write &quot;%ITEM_DIRECTORY%.&quot;), %ITEM_FILENAME% its file name, %RETROFE_PATH% RetroFE's folder."/>
     <folder label="Working folder" bind="emulator:editWorkingFolder" hint="The program's folder" visibleWhen="emulator:editIsGlobal"/>

@@ -248,6 +248,22 @@ static Test::Suite emulatorEdit("emulator-edit", [] {
         check(f.model->runAction("emulator.save").ok, "saved with a preset");
         check(contains(readFile(file), "arguments = -L \"%RETROFE_PATH%"), "the preset's arguments: " + readFile(file));
 
+        // The Emulator and Core rows, as on Add a launcher
+        checkEqual(f.model->get("emulator:editEmulatorText"), "retroarch.exe", "the Emulator row names its program");
+        checkEqual(f.model->get("emulator:editCoreText"), "N/A", "its arguments are read as custom text: no core row");
+        f.model->set("emulator:editEmulator", root + "/emu/RetroArch/retroarch.exe");
+        checkEqual(f.model->get("emulator:editIsDirty"), "no", "the same program, however it's written: no change");
+        f.model->set("emulator:editPreset", "retroarch");
+        checkEqual(f.model->get("emulator:editCoreText"), "Not chosen yet", "the RetroArch preset: Core can be chosen");
+        f.model->set("emulator:editCore", root + "/emu/RetroArch/cores/fceumm_libretro.dll");
+        checkEqual(f.model->get("emulator:editCoreText"), "fceumm_libretro.dll", "and names it");
+        f.model->set("emulator:editEmulator", root + "/emu/other.exe");
+        checkEqual(f.model->get("emulator:editPreset"), "file", "another program: RetroArch's preset goes");
+        checkEqual(f.model->get("emulator:editCoreText"), "N/A", "and its core");
+        check(f.model->runAction("emulator.save").ok, "saved");
+        check(contains(readFile(file), "other.exe") && contains(readFile(file), "arguments = \"%ITEM_FILEPATH%\""),
+              "the new program and arguments: " + readFile(file));
+
         f.model->setScreen("emulator-edit", { { "id", "Tools" }, { "scope", "collection" } });
         checkEqual(f.model->get("emulator:editIsGlobal"), "no", "a collection's launcher has no working folder or restart here");
         checkEqual(f.model->get("emulator:editWorkingFolder"), "emu", "its file's value is still read (and kept)");

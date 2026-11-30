@@ -399,6 +399,11 @@ bool ManagerUI::picking() const
     return frame && nav_.depth() > 1 && !paramOf(*frame, pickForParam).empty();
 }
 
+std::string ManagerUI::pickerMark(const Forms::Form* shown)
+{
+    return shown && !shown->marked.empty() ? model_.get(shown->marked) : "";
+}
+
 std::string ManagerUI::backLabel()
 {
     const Navigator::Frame* frame = nav_.current();
@@ -504,7 +509,7 @@ void ManagerUI::show()
     }
     nav_.setTitle(shown ? Forms::title(*shown, model_) : frame->form);
     if (picking()) {
-        view_.setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam));
+        view_.setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam), pickerMark(shown));
     }
 
     // A screen that draws itself (the theme editor) does so whatever formsRenderer says
@@ -642,7 +647,7 @@ bool ManagerUI::buildPage()
     widget_->setBackLabel([this] { return backLabel(); });
     widget_->setCrumbs(crumbs());
     if (picking()) {
-        widget_->setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam));
+        widget_->setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam), pickerMark(shown));
     }
     page_ = page;
     page_->allocateGraphicsMemory();
@@ -1223,6 +1228,10 @@ void ManagerUI::openBrowser(const FormWidget::Browse& browse)
     // Never the system's dialog from a press: the browser is a screen like the others
     Browser::Request request;
     request.bind = browse.bind;
+    if (browse.picks && picking()) {
+        // The file chosen is what this picker picks (applyPick then applies it)
+        request.bind = paramOf(*nav_.current(), pickForParam);
+    }
     request.folder = browse.folder;
     request.label = browse.title;
     request.filterName = browse.filterName;
@@ -1246,13 +1255,7 @@ void ManagerUI::openBrowser(const FormWidget::Browse& browse)
 
 void ManagerUI::applyPick(const Forms::Model::Result& result)
 {
-    if (picking()) {
-        // A picker's Apply: back one screen, as Back would, to the field's
-        if (!requestBack()) {
-            return;   // it says why
-        }
-    }
-    else {
+    if (!picking()) {
         // Back past the browser's screens to the field's, without asking (the
         // browser has nothing to lose), and give the field its value there
         bool moved = false;
@@ -1262,6 +1265,13 @@ void ManagerUI::applyPick(const Forms::Model::Result& result)
         }
         if (moved) {
             show();
+        }
+    }
+    if (picking() && result.pickFor == paramOf(*nav_.current(), pickForParam)) {
+        // A picker's Apply, or a file chosen for it (a file field with
+        // pick="yes"): back one screen, as Back would, to the field's
+        if (!requestBack()) {
+            return;   // it says why
         }
     }
     const std::string before = model_.get(result.pickFor);

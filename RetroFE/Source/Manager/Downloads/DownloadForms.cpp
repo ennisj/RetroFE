@@ -16,20 +16,26 @@
 #include "../../Forms/BuiltinForms.h"
 
 // The emulator download screens, opened from Add a launcher and Add a
-// system. Served by DownloadProvider (prefix "download").
+// system. Served by DownloadProvider (prefix "download"). Add a launcher's
+// Emulator and Core rows open the two lists as pickers (pickFor): installed
+// ones are picked, and a file can be chosen instead.
 namespace
 {
 
 // The built-in emulators. Opening it lists them at once and checks their
-// releases in the background; Check again asks again.
+// releases in the background; Check again asks again. As a picker, Add
+// Custom Emulator first: the program file, as Add a launcher's Program row
+// chose it before.
 const char* const downloadEmulatorsForm = R"(
-<form id="download-emulators" title="Download an emulator">
+<form id="download-emulators" title="Download an emulator" focus="download:customEmulator" marked="download:justInstalled">
   <note bind="download:unsupported"/>
   <note bind="download:checkStatus" visibleWhen="download:supported"/>
   <value label="Last checked at" bind="download:checkedAt" visibleWhen="download:supported"/>
   <list label="Warnings" bind="download:warnings" visibleWhen="download:hasWarnings"/>
+  <file label="Add Custom Emulator" bind="download:customEmulator" pick="yes" hint="Choose its program" visibleWhen="download:picking"
+        help="An emulator you have already: choose its program file."/>
   <results columns="Version|Status" bind="download:emulators" open="download-emulator" visibleWhen="download:supported"/>
-  <link label="RetroArch cores" open="download-cores" visibleWhen="download:retroArchInstalled"/>
+  <link label="RetroArch cores" open="download-cores" visibleWhen="download:showsCoresLink"/>
   <actions>
     <button label="Check again" action="download.check" visibleWhen="download:supported"/>
   </actions>
@@ -50,7 +56,7 @@ const char* const downloadEmulatorForm = R"(
   <progress bind="download:fraction"/>
   <note value="Leaving this screen stops the download." visibleWhen="download:installingHere"/>
   <note bind="download:message"/>
-  <link label="Cores" open="download-cores" visibleWhen="download:isRetroArchInstalled"/>
+  <link label="Cores" open="download-cores" visibleWhen="download:showsCores"/>
   <actions>
     <button label="Install" action="download.install" visibleWhen="download:canInstall"/>
     <button label="Update" action="download.update" visibleWhen="download:canUpdate"/>
@@ -61,10 +67,14 @@ const char* const downloadEmulatorForm = R"(
 </form>
 )";
 
-// RetroArch's cores from libretro's nightly builds, installed ones first
+// RetroArch's cores from libretro's nightly builds, installed ones first. As
+// a picker, Add Custom Core first: a core file, as Add a launcher's Core row
+// chose it before.
 const char* const downloadCoresForm = R"(
-<form id="download-cores" title="RetroArch cores">
+<form id="download-cores" title="RetroArch cores" focus="download:customCore" marked="download:justInstalled">
   <note bind="download:unsupported"/>
+  <file label="Add Custom Core" bind="download:customCore" pick="yes" filter="RetroArch cores" pattern="*.dll;*.so;*.dylib"
+        hint="Choose its file" visibleWhen="download:picking" help="A core you have already: choose its file."/>
   <note value="Install RetroArch first: cores run in it." visibleWhen="download:needsRetroArch"/>
   <results bind="download:retroArchLink" open="download-emulator" visibleWhen="download:needsRetroArch"/>
   <note bind="download:coresStatus" visibleWhen="download:hasRetroArch"/>

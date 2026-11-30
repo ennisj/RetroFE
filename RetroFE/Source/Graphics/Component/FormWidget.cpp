@@ -242,9 +242,9 @@ std::optional<size_t> FormWidget::takeCrumb()
     return crumb;
 }
 
-void FormWidget::setPicker(const std::string& pickFor, const std::string& current)
+void FormWidget::setPicker(const std::string& pickFor, const std::string& current, const std::string& marked)
 {
-    picker_.open(pickFor, current);
+    picker_.open(pickFor, current, marked);
     stale_ = true;
 }
 
@@ -1360,6 +1360,7 @@ void FormWidget::activate(const Row& row)
             browse.pattern = field.pattern;
             browse.start = field.start;
             browse.matching = field.matching;
+            browse.picks = field.picks;
             browse_ = browse;
         }
         else {
@@ -1409,6 +1410,7 @@ void FormWidget::activate(const Row& row)
             }
             else {
                 open.keepParams = true;
+                if (!field.pickFor.empty()) open.params = { { "pickFor", field.pickFor } };
             }
             result_ = open;
         }

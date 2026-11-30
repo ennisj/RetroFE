@@ -269,6 +269,48 @@ static Test::Suite emulators("emulators", [] {
         check(!f.model->actionProblem("emulator.delete").empty(), "and can't be deleted");
     });
 
+    run("emulators: Add a launcher's Emulator row takes a program file, and only real changes are unsaved", [] {
+        std::string root = makeInstall("emu-add-custom");
+        writeFile(root + "/emu/tool.exe", "x");
+        Fixture f(root);
+        f.model->setScreen("emulator-new", {});
+        // Before, the draft started with only a name and the preset: Restarts RetroFE switched on
+        // and off again ("no") counted as a change, and leaving warned with nothing to create
+        f.model->set("emulator:newReboot", "yes");
+        f.model->set("emulator:newReboot", "no");
+        check(!f.model->unsaved(f.model->screen()), "a toggle put back as it was is no change");
+        checkEqual(f.model->leaving(f.model->screen()), "", "so leaving doesn't warn");
+        f.model->set("emulator:newName", "Tool");
+        f.model->set("emulator:newName", "");
+        check(!f.model->unsaved(f.model->screen()), "nor a name typed and cleared");
+
+        // Add Custom Emulator: the file chosen is the program
+        f.model->set("emulator:newEmulator", root + "/emu/retroarch.exe");
+        checkEqual(f.model->get("emulator:newEmulatorText"), "retroarch.exe", "the Emulator row names the file");
+        checkEqual(f.model->get("emulator:newExecutable"), root + "/emu/retroarch.exe", "it's the program");
+        checkEqual(f.model->get("emulator:newPreset"), "retroarch", "RetroArch's preset, from its name");
+        checkEqual(f.model->get("emulator:newCoreText"), "Not chosen yet", "so Core can be chosen");
+        check(f.model->unsaved(f.model->screen()), "a pick is a change");
+        f.model->set("emulator:newCore", root + "/emu/cores/snes.dll");
+        f.model->set("emulator:newEmulator", root + "/emu/tool.exe");
+        checkEqual(f.model->get("emulator:newPreset"), "file", "a program nothing is known about: the game's file");
+        checkEqual(f.model->get("emulator:newCore"), "", "the core went with RetroArch");
+        checkEqual(f.model->get("emulator:newCoreText"), "N/A", "N/A");
+        f.model->set("emulator:newPreset", "custom");
+        f.model->set("emulator:newEmulator", root + "/emu/retroarch.exe");
+        f.model->set("emulator:newEmulator", root + "/emu/tool.exe");
+        checkEqual(f.model->get("emulator:newPreset"), "file", "and RetroArch's preset doesn't stay with it");
+        f.model->set("emulator:newName", "Tool");
+        checkEqual(f.model->actionProblem("emulator.create"), "", "Name and Emulator: Create can run");
+
+        // A copy starts with the launcher's values: nothing unsaved until one changes
+        f.model->setScreen("emulator-new", { { "from", "notepad" }, { "fromScope", "global" } });
+        check(!f.model->unsaved(f.model->screen()), "an untouched copy");
+        checkEqual(f.model->get("emulator:newEmulatorText"), "missing.exe", "its program");
+        checkEqual(f.model->get("emulator:newCoreText"), "N/A", "custom arguments: no core");
+        checkEqual(f.model->get("emulator:newReboot"), "yes", "its restart");
+    });
+
     run("emulators: adding a launcher", [] {
         std::string root = makeInstall("emu-add");
         Fixture f(root);

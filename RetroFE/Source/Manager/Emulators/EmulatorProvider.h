@@ -35,10 +35,16 @@
 //   emulator-users     the same launcher's systems and games (emulator:systems,
 //                      emulator:games rows, opening the system / game screens)
 //   emulator-new       add a launcher; param name prefills the name (from an
-//                      unresolved row), params from + fromScope copy a launcher
+//                      unresolved row), params from + fromScope copy a launcher.
+//                      Its Emulator and Core rows open Download an emulator and
+//                      RetroArch cores as pickers (pickFor=emulator:newEmulator,
+//                      emulator:newCore); a pick fills the program, the
+//                      arguments preset that fits and clears a core that no
+//                      longer applies (chooseEmulator)
 //   emulator-edit      change a launcher in place (id + scope): program,
 //                      arguments, and for global launchers the working folder
-//                      and restart; Save / Reset / Put back the original
+//                      and restart; Save / Reset / Put back the original. The
+//                      same Emulator and Core rows (editEmulator, editCore)
 //   emulator-rename    rename a global launcher and every reference to it,
 //                      with a preview of the files that change
 //
@@ -103,6 +109,16 @@ private:
     const Library::LauncherDef* launcher(const Manager::Screen& screen);
     std::string detailValue(const std::string& key, const Manager::Screen& screen);
     std::string waitingText() const;
+
+    // A pick for the Emulator row (a downloadable emulator's package id, or a
+    // program file) into buffer: its program and the arguments preset that
+    // fits; the core goes when RetroArch no longer runs it
+    void chooseEmulator(Manager::EditBuffer& buffer, const std::string& value);
+    // What the Emulator row has picked: the package id of the downloaded
+    // emulator whose program it runs, else the program
+    std::string emulatorPick(const std::string& executable);
+    std::string emulatorText(const std::string& executable);
+    static std::string coreText(const Manager::EditBuffer& buffer);
 
     // emulator-new
     std::string draftKey(const Manager::Screen& screen) const;

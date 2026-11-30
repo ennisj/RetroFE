@@ -19,6 +19,7 @@
 #include "../../Downloads/Emulators.h"
 #include "../../Library/Indexer.h"
 #include "../../Utility/Log.h"
+#include "../../Utility/Utils.h"
 #include <algorithm>
 #include <ctime>
 #include <cctype>
@@ -45,6 +46,20 @@ namespace
     bool isCoreScreen(const Manager::Screen& screen) { return screen.form == "download-core"; }
     bool isMine(const Manager::Screen& screen) { return screen.form.rfind("download-", 0) == 0; }
     bool isCoresScreen(const Manager::Screen& screen) { return screen.form == "download-cores" || isCoreScreen(screen); }
+
+    // The emulators or cores list opened as a picker, from Add a launcher or Edit launcher
+    bool isPicking(const Manager::Screen& screen) { return !screen.param("pickFor").empty(); }
+    // An emulator or core opened from such a picker: what it installs is for that launcher
+    bool isForLauncher(const Manager::Screen& screen) { return screen.param("forLauncher") == "yes"; }
+
+    const char* const forLauncherText = "None: the launcher you're adding runs it";
+
+    // What a core's pick is: its file as the launcher's Core holds it (as the file browser gives it)
+    std::string corePick(const std::string& core)
+    {
+        return Utils::combinePath(Configuration::absolutePath, "emulators", "RetroArch", "cores",
+                                  Downloads::coreLibrary(core, Downloads::platform()));
+    }
 
     // Where this platform has RetroArch's cores
     bool coresHere() { return Downloads::coresOffered(Downloads::platform()); }
@@ -128,6 +143,7 @@ const std::set<std::string>& DownloadProvider::keys()
         "retroArchInstalled", "needsRetroArch", "hasRetroArch", "name", "description", "folder", "folderPath", "system",
         "installed", "available", "size", "source", "launcher", "checks", "checksumNote", "progress", "fraction", "message",
         "isInstalled", "canInstall", "canUpdate", "isRetroArchInstalled", "coreSystem", "coreQuery", "coresStatus", "hasCoreWarnings", "coresReady",
+        "picking", "showsCoresLink", "showsCores", "justInstalled", "customEmulator", "customCore",
         // lists, rows and options
         "warnings", "coreWarnings", "emulators", "retroArchLink", "cores", "coreSystems",
         // actions
@@ -187,6 +203,8 @@ void DownloadProvider::start(Job job, const std::string& target, const Screen& s
         collect();
     }
     Downloads::Service* downloads = &service();
+    // Reached from Add a launcher's picker: that launcher is the one, so the install makes none
+    const bool makeLauncher = !isForLauncher(screen);
     stop_ = false;
     finished_ = false;
     job_ = job;
@@ -201,9 +219,9 @@ void DownloadProvider::start(Job job, const std::string& target, const Screen& s
         if (job == Job::InstallCore || job == Job::RemoveCore) messages_.erase("core-" + target);
     }
     generation_++;
-    worker_ = std::thread([this, downloads, job, target] {
+    worker_ = std::thread([this, downloads, job, target, makeLauncher] {
         try {
-            work(*downloads, job, target);
+            work(*downloads, job, target, makeLauncher);
         }
         catch (const std::exception& e) {
             Downloads::Outcome outcome;
@@ -291,7 +309,7 @@ void DownloadProvider::finish(const std::string& id, const Downloads::Outcome& o
     }
 }
 
-void DownloadProvider::work(Downloads::Service& downloads, Job job, const std::string& target)
+void DownloadProvider::work(Downloads::Service& downloads, Job job, const std::string& target, bool makeLauncher)
 {
     Downloads::Progress progress = [this](const std::string& text, uint64_t done, uint64_t total) {
         {
@@ -320,12 +338,13 @@ void DownloadProvider::work(Downloads::Service& downloads, Job job, const std::s
     }
     case Job::Install:
     case Job::Remove: {
-        Downloads::Outcome outcome = job == Job::Install ? downloads.install(target, progress, &stop_)
+        Downloads::Outcome outcome = job == Job::Install ? downloads.install(target, progress, &stop_, makeLauncher)
                                                          : downloads.remove(target, progress, &stop_);
         finish(target, outcome);
         std::vector<Downloads::EmulatorStatus> statuses = downloads.list();
         std::lock_guard<std::mutex> lock(mutex_);
         statuses_ = statuses;
+        if (job == Job::Install && outcome.ok && !makeLauncher) justInstalled_ = target;
         // The release check stays; what's installed now decides what it offers
         for (Downloads::Release& offered : releases_) {
             const Downloads::EmulatorStatus* now = status(offered.id);
@@ -344,10 +363,11 @@ void DownloadProvider::work(Downloads::Service& downloads, Job job, const std::s
     }
     case Job::InstallCore:
     case Job::RemoveCore: {
-        Downloads::Outcome outcome = job == Job::InstallCore ? downloads.installCore(target, progress, &stop_)
+        Downloads::Outcome outcome = job == Job::InstallCore ? downloads.installCore(target, progress, &stop_, makeLauncher)
                                                              : downloads.removeCore(target, progress, &stop_);
         finish("core-" + target, outcome);
         std::lock_guard<std::mutex> lock(mutex_);
+        if (job == Job::InstallCore && outcome.ok && !makeLauncher) justInstalled_ = "core-" + target;
         // Without asking libretro again: the core's version is what was installed
         for (Downloads::Core& listed : cores_.cores) {
             if (listed.core != target || !outcome.ok) continue;
@@ -374,6 +394,11 @@ void DownloadProvider::listNow()
 
 void DownloadProvider::enter(const Screen& screen)
 {
+    if (!isMine(screen)) {
+        // Back where the picker was opened from: what was installed for it has been picked or not
+        std::lock_guard<std::mutex> lock(mutex_);
+        justInstalled_.clear();
+    }
     if (!isMine(screen) || !supportedOn(screen)) {
         return;
     }
@@ -541,7 +566,7 @@ std::string DownloadProvider::emulatorValue(const std::string& key, const Screen
     if (key == "isInstalled") return yesNo(installed);
     // No build for this platform: nothing to install or update
     if (!entry->available()) {
-        if (key == "canInstall" || key == "canUpdate" || key == "isRetroArchInstalled") return "no";
+        if (key == "canInstall" || key == "canUpdate" || key == "isRetroArchInstalled" || key == "showsCores") return "no";
         if (key == "available") return noBuild();
         if (key == "size" || key == "checksumNote" || (key == "launcher" && !installed)) return "";
     }
@@ -557,6 +582,7 @@ std::string DownloadProvider::emulatorValue(const std::string& key, const Screen
     if (key == "size") return offered && offered->size > 0 ? Downloads::describeSize(offered->size) : "";
     if (key == "source") return sourceOf(*entry);
     if (key == "launcher") {
+        if (isForLauncher(screen)) return installed && !entryStatus->launcherCreated.empty() ? entryStatus->launcherCreated : forLauncherText;
         if (retroArch) return "One per core, made when you install the core";
         if (installed) return entryStatus->launcherCreated;
         return entry->launcher.empty() ? "" : entry->launcher + ", made when it's installed";
@@ -567,6 +593,8 @@ std::string DownloadProvider::emulatorValue(const std::string& key, const Screen
     }
     if (key == "checksumNote") return retroArch ? "libretro doesn't publish a checksum for this download." : "";
     if (key == "isRetroArchInstalled") return yesNo(retroArch && installed && coresHere());
+    // From Add a launcher's picker its core is chosen there, not here
+    if (key == "showsCores") return yesNo(retroArch && installed && coresHere() && !isForLauncher(screen));
     return "";
 }
 
@@ -589,7 +617,10 @@ std::string DownloadProvider::coreValue(const std::string& key, const Screen& sc
     if (key == "canInstall") return yesNo(!installed);
     if (key == "canUpdate") return yesNo(installed && listed->updateAvailable);
     if (key == "source") return libretroServer;
-    if (key == "launcher") return Downloads::coreLauncherName(listed->name) + (installed ? "" : ", made when it's installed");
+    if (key == "launcher") {
+        if (isForLauncher(screen)) return installed && !listed->launcherCreated.empty() ? listed->launcherCreated : forLauncherText;
+        return Downloads::coreLauncherName(listed->name) + (installed ? "" : ", made when it's installed");
+    }
     if (key == "checks") return "RetroFE checks the CRC-32 libretro publishes, but not what it contains.";
     return "";
 }
@@ -603,7 +634,10 @@ std::string DownloadProvider::get(const std::string& key, const Screen& screen)
     if (key == "installingHere") return yesNo(isRunningHere(screen) && (job_ == Job::Install || job_ == Job::InstallCore));
     if (key == "coreSystem") return coreSystem_;
     if (key == "coreQuery") return coreQuery_;
-    if (!supportedOn(screen) && (key == "canInstall" || key == "canUpdate" || key == "isInstalled" || key == "isRetroArchInstalled")) {
+    if (key == "picking") return yesNo(isPicking(screen));
+    if (key == "customEmulator" || key == "customCore") return "";   // only opens the file browser (pick="yes")
+    if (!supportedOn(screen) && (key == "canInstall" || key == "canUpdate" || key == "isInstalled" || key == "isRetroArchInstalled"
+                                 || key == "showsCores")) {
         return "no";
     }
     std::lock_guard<std::mutex> lock(mutex_);
@@ -613,6 +647,19 @@ std::string DownloadProvider::get(const std::string& key, const Screen& screen)
     }
     if (key == "hasWarnings") return yesNo(!warnings().empty());
     if (key == "retroArchInstalled") return yesNo(supported() && retroArchInstalled());
+    if (key == "showsCoresLink") return yesNo(supported() && retroArchInstalled() && !isPicking(screen));
+    if (key == "justInstalled") {
+        // The row to mark on a picker: what was just installed from it, while it's still installed
+        if (screen.form == "download-emulators" && justInstalled_.rfind("emulator-", 0) == 0) {
+            const Downloads::EmulatorStatus* now = status(justInstalled_);
+            return now && !now->installedVersion.empty() ? justInstalled_ : "";
+        }
+        if (screen.form == "download-cores" && Downloads::isCoreId(justInstalled_)) {
+            const Downloads::Core* now = core(justInstalled_.substr(5));
+            return now && !now->installedVersion.empty() ? corePick(now->core) : "";
+        }
+        return "";
+    }
     if (key == "needsRetroArch") return yesNo(supported() && coresHere() && !retroArchInstalled());
     if (key == "hasRetroArch") return yesNo(supported() && retroArchInstalled());
     if (key == "progress") return isRunningHere(screen) ? progressText() : "";
@@ -701,7 +748,6 @@ std::vector<std::string> DownloadProvider::list(const std::string& key, const Sc
 
 Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const Screen& screen)
 {
-    (void)screen;
     Forms::Rows result;
     if (!supportedOn(screen)) {
         return result;
@@ -726,6 +772,11 @@ Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const S
             if ((job_ == Job::Check || job_ == Job::FreshCheck) && !offered && entry.available) statusText = "Checking...";
             if (job_ == Job::Install && jobTarget_ == entry.id) statusText = "Installing...";
             row.columns = { version, statusText };
+            if (isPicking(screen)) {
+                // Installed ones are picked; the others open to be installed first, for this launcher
+                if (!entry.installedVersion.empty()) row.pick = entry.id;
+                row.params = { { "forLauncher", "yes" } };
+            }
             result.items.push_back(row);
         }
     }
@@ -734,6 +785,7 @@ Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const S
         row.id = "emulator-retroarch";
         row.label = "RetroArch";
         row.link = true;
+        if (isPicking(screen)) row.params = { { "forLauncher", "yes" } };
         if (const Downloads::EmulatorStatus* retroArch = status("emulator-retroarch")) {
             row.detail = emulatorState(*retroArch, row.severity);
         }
@@ -759,6 +811,10 @@ Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const S
                             listed.installedVersion.empty() ? "Not installed" : listed.updateAvailable ? "Needs update" : "Installed" };
             if (listed.updateAvailable && !listed.installedVersion.empty()) row.severity = Forms::Severity::Warning;
             if (job_ == Job::InstallCore && jobTarget_ == listed.core) row.columns[1] = "Installing...";
+            if (isPicking(screen)) {
+                if (!listed.installedVersion.empty()) row.pick = corePick(listed.core);
+                row.params = { { "forLauncher", "yes" } };
+            }
             result.items.push_back(row);
         }
     }

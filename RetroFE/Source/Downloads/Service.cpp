@@ -236,8 +236,8 @@ std::vector<Release> Service::check(const Progress& progress, const std::atomic<
     return releases;
 }
 
-Outcome Service::installPackage(const Package& package, bool updating, const Progress& progress, const std::atomic<bool>* stop,
-                                bool* mismatch)
+Outcome Service::installPackage(const Package& package, bool updating, bool makeLauncher, const Progress& progress,
+                                const std::atomic<bool>* stop, bool* mismatch)
 {
     if (mismatch) *mismatch = false;
     std::string problem = checkPackage(package);
@@ -281,7 +281,7 @@ Outcome Service::installPackage(const Package& package, bool updating, const Pro
     Outcome outcome;
     outcome.ok = true;
     std::string launcherMessage;
-    if (!updating) {
+    if (!updating && makeLauncher) {
         report(progress, "Creating the launcher...");
         Manifest manifest;
         if (readManifest(installer_.manifestPath(package.id), manifest, error)) {
@@ -302,7 +302,7 @@ Outcome Service::installPackage(const Package& package, bool updating, const Pro
     return outcome;
 }
 
-Outcome Service::install(const std::string& id, const Progress& progress, const std::atomic<bool>* stop)
+Outcome Service::install(const std::string& id, const Progress& progress, const std::atomic<bool>* stop, bool makeLauncher)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     const Emulator* entry = findEmulator(id);
@@ -326,7 +326,7 @@ Outcome Service::install(const std::string& id, const Progress& progress, const 
         return outcome;
     }
     bool mismatch = false;
-    Outcome outcome = installPackage(package, updating, progress, stop, &mismatch);
+    Outcome outcome = installPackage(package, updating, makeLauncher, progress, stop, &mismatch);
     if (outcome.ok || !mismatch || !entry->rolling) return outcome;
 
     // A rolling release's build is replaced in place, so the list read earlier
@@ -345,7 +345,7 @@ Outcome Service::install(const std::string& id, const Progress& progress, const 
         upToDate.message = entry->name + " " + current->second.version + " is installed and up to date.";
         return upToDate;
     }
-    return installPackage(again, updating, progress, stop);
+    return installPackage(again, updating, makeLauncher, progress, stop);
 }
 
 Outcome Service::remove(const std::string& id, const Progress& progress, const std::atomic<bool>* stop)
@@ -418,6 +418,7 @@ void Service::readCoreList(CoreList& list, std::vector<Package>& packages)
         auto found = installed.find(package.id);
         if (found != installed.end()) {
             core.installedVersion = found->second.version;
+            core.launcherCreated = found->second.launcherName;
             core.updateAvailable = compareVersions(core.version, core.installedVersion) > 0;
         }
         list.cores.push_back(core);
@@ -445,7 +446,7 @@ CoreList Service::cores(const std::string& system, const Progress& progress, con
     return list;
 }
 
-Outcome Service::installCore(const std::string& core, const Progress& progress, const std::atomic<bool>* stop)
+Outcome Service::installCore(const std::string& core, const Progress& progress, const std::atomic<bool>* stop, bool makeLauncher)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!isCoreName(core)) return failed("That isn't a RetroArch core.");
@@ -467,7 +468,7 @@ Outcome Service::installCore(const std::string& core, const Progress& progress, 
         outcome.message = package->name + " " + current->second.version + " is installed and up to date.";
         return outcome;
     }
-    return installPackage(*package, updating, progress, stop);
+    return installPackage(*package, updating, makeLauncher, progress, stop);
 }
 
 Outcome Service::removeCore(const std::string& core, const Progress& progress, const std::atomic<bool>* stop)

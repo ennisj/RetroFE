@@ -112,6 +112,8 @@ namespace Forms
         std::string pattern;      // File: e.g. "*.exe;*.bat"
         std::string empty;        // List, Results: text shown when there's nothing in it
         std::string open;         // Link, Results: id of the form to open
+        std::string pickFor;      // Link: opens its form as a picker for this binding (see Picker), e.g. emulator:newCore
+        bool picks = false;       // File (pick="yes"): on a picker, the file chosen is what it picks, applied at once
         std::string param;        // Results: parameter the chosen row's id is passed as (default "id")
         std::string start;        // Folder, File: model key of a folder the browser opens in when the field is empty, e.g. a slot's media folder
         std::vector<std::string> columns; // Results: column headings
@@ -143,6 +145,7 @@ namespace Forms
         std::string titleBind;    // model key whose value replaces the title when set
         std::string back;         // the back button's label, when "Back" doesn't say it (see backLabel)
         std::string focus;        // field to focus when opened fresh
+        std::string marked;       // as a picker: model key of the row to mark first when it has a value (see Picker)
         std::vector<Field> fields;
     };
 
@@ -285,18 +288,21 @@ namespace Forms
     // binding had then (pickValue). Select on a results row with a pick value
     // marks it; Apply gives the binding the marked value back on the screen
     // under it; Back (labelled Cancel) leaves it as it was. The mark starts on
-    // the row of the value it has. Free of drawing, so both renderers share it.
+    // the row of the value it has, or on marked when that's given (the form's
+    // marked=, e.g. the emulator just installed from it). Free of drawing, so
+    // both renderers share it.
     class Picker
     {
     public:
-        void open(const std::string& pickFor, const std::string& current)
+        void open(const std::string& pickFor, const std::string& current, const std::string& marked = {})
         {
             pickFor_ = pickFor;
             current_ = current;
-            marked_ = current;
+            marked_ = marked.empty() ? current : marked;
         }
         void close() { *this = Picker(); }
         bool active() const { return !pickFor_.empty(); }
+        const std::string& pickFor() const { return pickFor_; }
 
         // Select on a row: marks it when it has a pick value (true); false
         // when it hasn't, and the row acts as it would anywhere else

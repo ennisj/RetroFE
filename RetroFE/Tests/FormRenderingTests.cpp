@@ -402,6 +402,34 @@ static Test::Suite renderingSuite("rendering", [] {
         checkEqual(fresh.applyProblem(shown), "Choose one first.", "a current value no row has: nothing marked");
         fresh.close();
         check(!fresh.active(), "closed");
+
+        // The form's marked= says which row to mark first, e.g. the one just installed from it
+        Forms::Picker installed;
+        installed.open("emulator:core", "snes9x_libretro", "bsnes_libretro");
+        check(installed.isMarked("bsnes_libretro") && installed.pickFor() == "emulator:core", "marked where the form says");
+        checkEqual(installed.applyProblem(shown), "", "and it can be applied at once");
+        installed.open("emulator:core", "snes9x_libretro", "");
+        check(installed.isMarked("snes9x_libretro"), "else on the current value");
+    });
+
+    run("a link opens a picker, and a file field can pick for it", [] {
+        std::string error;
+        auto form = Forms::parse(R"(<form id="t" marked="test:installed">
+              <link label="Core" open="cores" pickFor="emulator:newCore"/>
+              <file label="Add Custom Core" bind="test:custom" pick="yes"/>
+              <file label="Program" bind="test:program"/>
+              <text label="Name" bind="test:name" pick="yes"/>
+            </form>)", error);
+        check(form && form->fields.size() == 4, "parses: " + error);
+        if (!form || form->fields.size() != 4) return;
+        checkEqual(form->marked, "test:installed", "the form's marked=");
+        checkEqual(form->fields[0].pickFor, "emulator:newCore", "a link's pickFor=");
+        check(form->fields[1].picks && !form->fields[2].picks, "pick=\"yes\" is opt in");
+        check(!form->fields[3].picks, "only on a file field");
+        auto launcher = Forms::parse(Forms::builtinForm("emulator-new"), error);
+        const Forms::Field* emulator = launcher ? Forms::findField(*launcher, "download-emulators") : nullptr;
+        check(emulator && emulator->type == Forms::FieldType::Link && emulator->pickFor == "emulator:newEmulator"
+              && emulator->open == "download-emulators", "Add a launcher's Emulator row opens the emulators as a picker");
     });
 
     run("FileStamp tells when a file was replaced under the same name", [] {

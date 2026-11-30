@@ -89,6 +89,8 @@ namespace
             field.empty = attribute(node, "empty");
             field.open = attribute(node, "open");
             field.param = attribute(node, "param");
+            field.pickFor = field.type == Forms::FieldType::Link ? attribute(node, "pickFor") : "";
+            field.picks = field.type == Forms::FieldType::File && Forms::isTruthy(attribute(node, "pick"));
             std::string headings = attribute(node, "columns");
             if (!headings.empty()) {
                 size_t start = 0;
@@ -463,6 +465,7 @@ std::unique_ptr<Form> parse(const std::string& xml, std::string& error)
     form->titleBind = attribute(root, "bind");
     form->back = attribute(root, "back");
     form->focus = attribute(root, "focus");
+    form->marked = attribute(root, "marked");
     parseFields(root, form->fields, form->id);
     return form;
 }

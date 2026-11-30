@@ -190,7 +190,15 @@ void FormView::update(SDL_Window* window, Forms::Model& model)
     bool chosen = browse.folder
         ? FileDialog::pickFolder(window, browse.title, path)
         : FileDialog::pickFile(window, browse.title, browse.filterName, browse.pattern, path);
-    if (chosen) {
+    if (chosen && browse.picks && picker_.active()) {
+        // What the picker picks: the manager applies it on the screen under this one
+        Forms::Model::Result result;
+        result.ok = true;
+        result.pickFor = picker_.pickFor();
+        result.pick = path;
+        result_ = result;
+    }
+    else if (chosen) {
         model.set(browse.bind, path);
         pictures_.recheck();
     }
@@ -578,7 +586,7 @@ void FormView::drawLink(const Field& field, Forms::Model& model)
     std::string status = field.status.empty() ? "" : model.get(field.status);
     std::string label = Forms::ellipsize(field.label, (status.empty() ? right : labelWidth()) - spacing, textWidth);
     if (ImGui::Selectable((label + "##link").c_str())) {
-        open(field.open, {}, true);
+        open(field.open, field.pickFor.empty() ? Forms::Params{} : Forms::Params{ { "pickFor", field.pickFor } }, true);
     }
     if (form_ && ImGui::IsItemFocused()) focus_.field = Forms::fieldIndex(*form_, &field);
     // A link's help is a tooltip, so a list of links stays a list
@@ -638,6 +646,7 @@ void FormView::drawPath(const Field& field, Forms::Model& model, bool folder)
             browse.title = field.label;
             browse.filterName = field.filterName;
             browse.pattern = field.pattern;
+            browse.picks = field.picks;
             browse_ = browse;
         }
     }

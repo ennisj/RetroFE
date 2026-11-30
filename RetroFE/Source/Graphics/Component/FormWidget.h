@@ -169,6 +169,7 @@ public:
         std::string pattern;
         std::string start;      // the field's start= key
         std::string matching;   // the field's matching= key
+        bool picks = false;     // the field's pick="yes": on a picker, the file chosen is what it picks
     };
 
     FormWidget(Page& p, FontManager* font, FontManager* focusFont, int monitor);
@@ -205,7 +206,7 @@ public:
     std::optional<size_t> takeCrumb();
 
     // The screen was opened to pick a value for pickFor (Forms::Picker); call after bind()
-    void setPicker(const std::string& pickFor, const std::string& current);
+    void setPicker(const std::string& pickFor, const std::string& current, const std::string& marked = {});
 
     // Select now would press the back button (so it's Back, not a move on the screen)
     bool backFocused() const;

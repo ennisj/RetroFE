@@ -302,8 +302,14 @@ Things to know:
   and give its rows `Row::pick`, the value each one stands for. The manager
   then marks rows on Select, adds Apply, and on Apply goes back and `set()`s
   the binding to the marked value on the screen under it; the mark starts
-  on the binding's value (`pickValue`, read as the picker opens). The rules
-  are `Forms::Picker` (see [MANAGER.md](../MANAGER.md#screens-and-parameters)).
+  on the binding's value (`pickValue`, read as the picker opens), or on the
+  row the form's `marked=` value names. A `<link pickFor="...">` opens one;
+  a `<file pick="yes">` on it picks the file the browser chose
+  (`ManagerUI::openBrowser` sends it to the picker's binding, and
+  `applyPick` goes back as Apply does). Rows that open a screen pass in
+  their params what that screen must know of the picker (the emulator
+  downloads' `forLauncher=yes`), since what a picker opens isn't one. The
+  rules are `Forms::Picker` (see [MANAGER.md](../MANAGER.md#screens-and-parameters)).
 - **Letter jump**: the letterUp and letterDown controls jump to the first
   row of the previous or next letter in every results list
   (`Forms::letterJump`: ASCII letters, case aside, everything else one `#`

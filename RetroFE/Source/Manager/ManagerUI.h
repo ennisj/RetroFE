@@ -185,6 +185,9 @@ private:
     bool unsaved(bool everything);
     // The current screen was opened to pick a value for the one under it (Forms::Picker)
     bool picking() const;
+    // The row a picker marks first: what its form's marked= binding says
+    // (e.g. the emulator just installed from it), else "" for the field's value
+    std::string pickerMark(const Forms::Form* shown);
     // What the back button reads on the current screen (Forms::backLabel)
     std::string backLabel();
     // The titles of the screens under the current one, oldest first

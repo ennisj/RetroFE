@@ -47,7 +47,10 @@ public:
 
     // The screen was opened to pick a value (Forms::Picker); call after reset().
     // Select on a row with a pick value marks it; the manager draws Apply.
-    void setPicker(const std::string& pickFor, const std::string& current) { picker_.open(pickFor, current); }
+    void setPicker(const std::string& pickFor, const std::string& current, const std::string& marked = {})
+    {
+        picker_.open(pickFor, current, marked);
+    }
     const Forms::Picker& picker() const { return picker_; }
     // Why Apply can't run, from the rows last drawn; "" when it can
     std::string applyProblem() const { return picker_.applyProblem(shownPicks_); }
@@ -72,6 +75,7 @@ private:
         std::string title;
         std::string filterName;
         std::string pattern;
+        bool picks = false;   // the field's pick="yes": on a picker, the file chosen is what it picks
     };
 
     void drawFields(const std::vector<Forms::Field>& fields, Forms::Model& model);

@@ -14,6 +14,8 @@
  * along with RetroFE.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "EmulatorProvider.h"
+#include "../../Database/Configuration.h"
+#include "../../Downloads/Emulators.h"
 #include "../../Library/ConfFile.h"
 #include "../../Library/Edits.h"
 #include "../../Library/Files.h"
@@ -75,6 +77,62 @@ namespace
     int scopeOrder(LauncherScope scope)
     {
         return scope == LauncherScope::Global ? 0 : scope == LauncherScope::Collection ? 1 : 2;
+    }
+
+    // Where a downloadable emulator's program is once installed
+    std::string programPath(const std::string& root, const Downloads::Emulator& entry)
+    {
+        return Utils::combinePath(root, "emulators", entry.folder, entry.program);
+    }
+
+    // The arguments preset an emulator's launcher would have (Downloads::Emulator::arguments)
+    std::string presetOf(const Downloads::Emulator& entry)
+    {
+        if (entry.id == "retroarch") return "retroarch";
+        if (entry.arguments == Emulators::presetArguments("file", "")) return "file";
+        if (entry.arguments == Emulators::presetArguments("mame", "")) return "mame";
+        return "custom";
+    }
+
+    // Whether two programs are the same file: a launcher's file may write it
+    // with %RETROFE_PATH% and either separator, the browser as a full path
+    bool samePath(const std::string& root, const std::string& os, const std::string& a, const std::string& b)
+    {
+        auto normal = [&](const std::string& path) {
+            std::string value = Emulators::portablePath(root, path, os);
+            std::replace(value.begin(), value.end(), '\\', '/');
+            return value;
+        };
+        return Library::iequals(normal(a), normal(b));
+    }
+
+    // The downloadable emulator whose program this is once installed, or nullptr
+    const Downloads::Emulator* installedEmulatorAt(const std::string& root, const std::string& os, const std::string& executable)
+    {
+        if (executable.empty()) return nullptr;
+        for (const Downloads::Emulator& entry : Downloads::emulators()) {
+            if (!entry.program.empty() && samePath(root, os, programPath(root, entry), executable)) {
+                return &entry;
+            }
+        }
+        return nullptr;
+    }
+
+    // A program file chosen by hand that is a downloadable emulator's program
+    // somewhere else (by its file name), so its launcher can be filled the same way
+    const Downloads::Emulator* emulatorNamed(const std::string& executable)
+    {
+        std::string name = fileName(executable);
+        for (const Downloads::Emulator& entry : Downloads::emulators()) {
+            if (!entry.program.empty() && Library::iequals(fileName(entry.program), name)) return &entry;
+        }
+        // RetroArch's program on any platform: retroarch.exe, RetroArch-Linux-x86_64.AppImage, RetroArch.app's RetroArch
+        if (Library::toLower(name).rfind("retroarch", 0) == 0) {
+            for (const Downloads::Emulator& entry : Downloads::emulators(Downloads::Platform::WindowsX64)) {
+                if (entry.id == "retroarch") return &entry;
+            }
+        }
+        return nullptr;
     }
 }
 
@@ -660,6 +718,9 @@ std::string EmulatorProvider::get(const std::string& key, const Manager::Screen&
         if (key == "editIsGlobal") return ready && editGlobal_ ? "yes" : "no";
         if (key == "editHasOriginal") return ready && editHasOriginal_ ? "yes" : "no";
         if (key == "editNeedsCore") return edit_.get("preset") == "retroarch" ? "yes" : "no";
+        if (key == "editEmulator") return ready ? emulatorPick(edit_.get("executable")) : "";
+        if (key == "editEmulatorText") return ready ? emulatorText(edit_.get("executable")) : "";
+        if (key == "editCoreText") return ready ? coreText(edit_) : "";
         if (key == "editIsCustom") return edit_.get("preset") == "custom" ? "yes" : "no";
         if (!ready) return "";
         if (key == "editIntro") {
@@ -748,6 +809,9 @@ std::string EmulatorProvider::get(const std::string& key, const Manager::Screen&
         if (key == "newIsDirty") {
             return draft_.isDirty() ? "yes" : "no";
         }
+        if (key == "newEmulator") return emulatorPick(draft_.get("executable"));
+        if (key == "newEmulatorText") return emulatorText(draft_.get("executable"));
+        if (key == "newCoreText") return coreText(draft_);
         return draft_.get(draftField(key));
     }
     return detailValue(key, screen);
@@ -844,6 +908,12 @@ void EmulatorProvider::set(const std::string& key, const std::string& value, con
     }
     else if (key == "renameTo") {
         renameTo_ = Utils::trimEnds(value);
+    }
+    else if (key == "editEmulator" && isEditForm(screen) && syncEdit(screen)) {
+        chooseEmulator(edit_, value);
+    }
+    else if (key == "newEmulator") {
+        chooseEmulator(draft_, value);
     }
     else if ((key == "editExecutable" || key == "editPreset" || key == "editCore" || key == "editArguments"
               || key == "editWorkingFolder" || key == "editReboot") && isEditForm(screen) && syncEdit(screen)) {
@@ -963,6 +1033,58 @@ std::vector<std::pair<std::string, std::string>> EmulatorProvider::options(const
     return result;
 }
 
+// --- The Emulator and Core rows ----------------------------------------------------
+
+void EmulatorProvider::chooseEmulator(Manager::EditBuffer& buffer, const std::string& value)
+{
+    const Library::Index* index = current();
+    std::string root = index ? index->options.root : Configuration::absolutePath;
+    std::string os = index ? index->options.os : Utils::getOSType();
+    std::string chosen = Utils::trimEnds(value);
+    const Downloads::Emulator* entry = Downloads::findEmulator(chosen);
+    std::string executable = entry ? programPath(root, *entry) : chosen;
+    if (!entry) entry = emulatorNamed(chosen);
+
+    // The same program however it's written (the file has %RETROFE_PATH%): nothing changes
+    if (samePath(root, os, executable, buffer.get("executable"))) {
+        return;
+    }
+    buffer.set("executable", executable);
+    const bool wasRetroArch = buffer.get("preset") == "retroarch";
+    if (entry) {
+        buffer.set("preset", presetOf(*entry));
+        if (presetOf(*entry) == "custom") buffer.set("arguments", entry->arguments);
+    }
+    else if (wasRetroArch) {
+        buffer.set("preset", "file");   // -L <core> is RetroArch's; another program keeps its preset
+    }
+    if (buffer.get("preset") != "retroarch" || !wasRetroArch) {
+        buffer.set("core", "");   // chosen for another program
+    }
+}
+
+std::string EmulatorProvider::emulatorPick(const std::string& executable)
+{
+    const Library::Index* index = current();
+    std::string root = index ? index->options.root : Configuration::absolutePath;
+    const Downloads::Emulator* entry = installedEmulatorAt(root, index ? index->options.os : Utils::getOSType(), executable);
+    return entry ? "emulator-" + entry->id : executable;
+}
+
+std::string EmulatorProvider::emulatorText(const std::string& executable)
+{
+    if (executable.empty()) return "Not chosen yet";
+    const Downloads::Emulator* entry = Downloads::findEmulator(emulatorPick(executable));
+    return entry ? entry->name : fileName(executable);
+}
+
+std::string EmulatorProvider::coreText(const Manager::EditBuffer& buffer)
+{
+    if (buffer.get("preset") != "retroarch") return "N/A";
+    std::string core = buffer.get("core");
+    return core.empty() ? "Not chosen yet" : fileName(core);
+}
+
 // --- emulator-new ---------------------------------------------------------------
 
 std::string EmulatorProvider::draftKey(const Manager::Screen& screen) const
@@ -972,7 +1094,11 @@ std::string EmulatorProvider::draftKey(const Manager::Screen& screen) const
 
 std::map<std::string, std::string> EmulatorProvider::draftDefaults(const Manager::Screen& screen)
 {
-    std::map<std::string, std::string> values = { { "preset", "file" }, { "name", screen.param("name") } };
+    // Every field, as the form starts: only what the user then changes is unsaved
+    std::map<std::string, std::string> values = {
+        { "name", screen.param("name") }, { "executable", "" }, { "preset", "file" }, { "core", "" },
+        { "arguments", "" }, { "workingFolder", "" }, { "reboot", "no" },
+    };
     std::string from = screen.param("from");
     const Library::Index* index = current();
     LauncherScope scope;
