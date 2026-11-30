@@ -66,6 +66,13 @@ namespace
 
     // Notes, headers and hints are drawn this much smaller than fields
     constexpr float noteScale = 0.85f;
+
+    // Hit targets other than rows (their index) and the hints' Back (-2)
+    constexpr int barHit = 1000000;    // + the bar button's index
+    constexpr int optionHit = 2000000; // + the open dropdown's option
+    constexpr int crumbHit = 3000000;  // + the crumb's index
+
+    constexpr const char* crumbSeparator = " > ";
 }
 
 FormWidget::FormWidget(Page& p, FontManager* font, FontManager* focusFont, int monitor)
@@ -74,6 +81,10 @@ FormWidget::FormWidget(Page& p, FontManager* font, FontManager* focusFont, int m
 {
     baseViewInfo.Monitor = monitor;
     baseViewInfo.Layout = page.getCurrentLayout();
+    backField_.type = FieldType::Button;
+    applyField_.type = FieldType::Button;
+    applyField_.label = "Apply";
+    applyField_.primary = true;
 }
 
 FormWidget::~FormWidget()
@@ -92,6 +103,9 @@ void FormWidget::bind(const Forms::Form* form, Forms::Model* model)
     pickerOptions_.clear();
     pinned_ = form && style_.pinActions ? Forms::pinnedActions(*form) : std::vector<const Field*>{};
     bar_.clear();
+    picker_.close();
+    shownPicks_.clear();
+    crumb_.reset();
     barFocus_ = -1;
     returnField_ = nullptr;
     returnItem_.clear();
@@ -158,7 +172,6 @@ void FormWidget::setFont(FontRole role, FontManager* font)
 {
     switch (role) {
     case FontRole::Detail:  detailFont_ = font; break;
-    case FontRole::Back:    backFont_ = font; break;
     case FontRole::Header:  headerFont_ = font; break;
     case FontRole::Status:  statusFont_ = font; break;
     case FontRole::Info:    infoFont_ = font; break;
@@ -220,6 +233,25 @@ std::optional<Forms::Model::Result> FormWidget::takeResult()
     std::optional<Forms::Model::Result> result = result_;
     result_.reset();
     return result;
+}
+
+std::optional<size_t> FormWidget::takeCrumb()
+{
+    std::optional<size_t> crumb = crumb_;
+    crumb_.reset();
+    return crumb;
+}
+
+void FormWidget::setPicker(const std::string& pickFor, const std::string& current, const std::string& marked)
+{
+    picker_.open(pickFor, current, marked);
+    stale_ = true;
+}
+
+bool FormWidget::backFocused() const
+{
+    return !editing_ && !pickerField_ && barFocus_ >= 0 && barFocus_ < static_cast<int>(bar_.size())
+        && bar_[barFocus_].field == &backField_;
 }
 
 // --- Layout ------------------------------------------------------------------
@@ -295,12 +327,12 @@ bool FormWidget::editingMultiline() const
 float FormWidget::multilineWidth(const Field& field) const
 {
     // Beside the label like other values, or the whole width without one
-    return field.label.empty() ? contentWidth() : contentWidth() - labelWidth();
+    return std::max(0.0f, (field.label.empty() ? contentWidth() : contentWidth() - labelWidth()) - (style_.textInset < 0 ? fontSize() * 0.35f : style_.textInset));
 }
 
 void FormWidget::addWrapped(RowKind kind, const std::string& text, bool indent, bool isError, Forms::Severity severity)
 {
-    float width = indent ? contentWidth() - labelWidth() : contentWidth();
+    float width = std::max(0.0f, (indent ? contentWidth() - labelWidth() : contentWidth()) - (style_.textInset < 0 ? fontSize() * 0.35f : style_.textInset));
     if (kind == RowKind::Note) {
         width /= noteScale;   // notes are drawn smaller, so more fits on a line
     }
@@ -335,6 +367,28 @@ void FormWidget::addResults(const Field& field)
     if (!note.empty()) {
         addWrapped(RowKind::Note, note, false);
     }
+    std::vector<float> widths;
+    if (!field.columns.empty()) {
+        float size = fontSize();
+        float label = 0.0f;
+        std::vector<float> values(field.columns.size(), 0.0f);
+        for (size_t i = 0; i < values.size(); ++i)
+            values[i] = painter_.textWidthWith(headerFont_, field.columns[i], size * noteScale);
+        for (const auto& item : results.items) {
+            label = std::max(label, painter_.textWidth(item.label, size)
+                + (picker_.active() && !item.pick.empty() ? painter_.textWidth("* ", size) : 0.0f));
+            for (size_t i = 0; i < values.size() && i < item.columns.size(); ++i)
+                values[i] = std::max(values[i], painter_.textWidthWith(detailFont_, item.columns[i], size));
+        }
+        float inset = style_.textInset < 0 ? size * 0.35f : style_.textInset;
+        float columnGap = style_.columnGap < 0 ? size * 1.5f : style_.columnGap;
+        widths = Forms::columnWidths(label, values, std::max(0.0f, contentWidth() - inset), columnGap);
+        Row header;
+        header.kind = RowKind::Header;
+        header.columns = field.columns;
+        header.columnWidths = widths;
+        rows_.push_back(std::move(header));
+    }
     bool thumbnails = std::any_of(results.items.begin(), results.items.end(),
                                   [](const Forms::Row& item) { return !item.image.empty(); });
     rows_.reserve(rows_.size() + results.items.size());
@@ -346,9 +400,15 @@ void FormWidget::addResults(const Field& field)
         row.params = Forms::rowParams(field, item);
         row.text = std::move(item.label);
         row.detail = std::move(item.detail);
+        row.columns = std::move(item.columns);
+        row.columnWidths = widths;
         row.image = std::move(item.image);
         row.link = item.link;
         row.action = std::move(item.action);
+        row.pick = std::move(item.pick);
+        if (!row.pick.empty()) {
+            shownPicks_.push_back(row.pick);
+        }
         row.severity = item.severity;
         row.thumbnail = thumbnails;
         row.focusable = true;
@@ -365,7 +425,7 @@ void FormWidget::addValue(const Field& field)
     // The first line goes next to the label, the rest under it
     Forms::Severity severity = model_->severity(field.bind);
     bool first = true;
-    for (const std::string& line : wrap(value, contentWidth() - labelWidth())) {
+    for (const std::string& line : wrap(value, std::max(0.0f, contentWidth() - labelWidth() - (style_.textInset < 0 ? fontSize() * 0.35f : style_.textInset)))) {
         Row row;
         row.kind = RowKind::Value;
         row.field = first ? &field : nullptr;
@@ -584,6 +644,18 @@ void FormWidget::buildBar()
             bar_.push_back(button);
         }
     }
+    if (picker_.active()) {
+        BarButton apply;
+        apply.field = &applyField_;
+        apply.problem = picker_.applyProblem(shownPicks_);
+        bar_.push_back(apply);
+    }
+    if (style_.showBackButton) {
+        backField_.label = backLabel_ ? backLabel_() : backCloses_ ? "Close" : "Back";
+        BarButton back;
+        back.field = &backField_;
+        bar_.push_back(back);
+    }
 }
 
 void FormWidget::buildRows()
@@ -597,6 +669,7 @@ void FormWidget::buildRows()
     statusLines_.clear();
     panelPicture_.clear();
     panelNotes_.clear();
+    shownPicks_.clear();
     if (!form_ || !model_) {
         return;
     }
@@ -604,11 +677,11 @@ void FormWidget::buildRows()
     std::string titleText = Forms::title(*form_, *model_);
     titleStatus_ = style_.titleStatus.empty() ? "" : model_->get(style_.titleStatus);
     titleSeverity_ = titleStatus_.empty() ? Forms::Severity::None : model_->severity(style_.titleStatus);
-    if (style_.showBackButton || (style_.showTitle && (!titleText.empty() || !titleStatus_.empty()))) {
+    if (style_.showTitle && (!titleText.empty() || !titleStatus_.empty() || !crumbs_.empty())) {
         Row title;
         title.kind = RowKind::Title;
-        title.text = style_.showTitle ? titleText : "";
-        if (style_.showTitle && !style_.titleDetail.empty()) {
+        title.text = titleText;
+        if (!style_.titleDetail.empty()) {
             title.detail = model_->get(style_.titleDetail);   // e.g. changes waiting for a reload
         }
         rows_.push_back(title);
@@ -661,20 +734,27 @@ bool FormWidget::barCanFocus() const
     return std::any_of(bar_.begin(), bar_.end(), [](const BarButton& b) { return b.enabled; });
 }
 
+bool FormWidget::barOnlyBack() const
+{
+    return std::none_of(bar_.begin(), bar_.end(), [&](const BarButton& b) { return b.enabled && b.field != &backField_; })
+        && std::any_of(bar_.begin(), bar_.end(), [&](const BarButton& b) { return b.field == &backField_; });
+}
+
 int FormWidget::barTargetIndex() const
 {
     // The first button that can run now, among those that can take focus; not
-    // one that asks to confirm (Hide, Delete), when there is one
-    std::vector<int> enabled;
-    std::vector<bool> ready;
-    for (size_t i = 0; i < bar_.size(); i++) {
-        if (bar_[i].enabled) {
-            enabled.push_back(static_cast<int>(i));
-            ready.push_back(bar_[i].problem.empty() && bar_[i].field->confirm.empty());
-        }
+    // one that asks to confirm (Hide, Delete), when there is one. Not the back
+    // button unless it's alone. On a picker, Apply (Forms::barJumpTarget).
+    std::vector<Forms::BarButtonState> states;
+    for (const BarButton& button : bar_) {
+        Forms::BarButtonState state;
+        state.focusable = button.enabled;
+        state.ready = button.problem.empty() && button.field->confirm.empty();
+        state.back = button.field == &backField_;
+        state.apply = button.field == &applyField_;
+        states.push_back(state);
     }
-    int target = Forms::barTarget(ready);
-    return target < 0 ? -1 : enabled[static_cast<size_t>(target)];
+    return Forms::barJumpTarget(states);
 }
 
 void FormWidget::focusRow(int row)
@@ -713,9 +793,16 @@ void FormWidget::resolveFocus(int previousFocus, int previousBar)
         std::vector<const Field*> fields;
         std::vector<bool> focusable;
         for (const Row& row : rows_) { fields.push_back(row.field); focusable.push_back(row.focusable); }
+        bool skipped = false;
+        for (size_t i = 0; i < fields.size(); ++i) {
+            if (fields[i] && !fields[i]->autoFocus) { focusable[i] = false; skipped = true; }
+        }
         int chosen = Forms::initialFocusIndex(fields, focusable, form_->focus, -1);
         if (chosen >= 0 && fields[chosen] && Forms::fieldMatches(*fields[chosen], form_->focus))
             wantedFocus_ = form_->focus;
+        else if (skipped && chosen >= 0 && fields[chosen])   // past the autofocus="no" rows
+            wantedFocus_ = !fields[chosen]->action.empty() ? fields[chosen]->action
+                         : !fields[chosen]->bind.empty() ? fields[chosen]->bind : fields[chosen]->open;
         else
             wantedFocus_.clear();
         for (const auto& button : bar_) {
@@ -750,6 +837,16 @@ void FormWidget::resolveFocus(int previousFocus, int previousBar)
     }
 
     if (initial) wantedFocus_.clear();
+
+    // The back button got focus only because no row could take it (a list
+    // still loading): the rows have it once one can, unless the user moved
+    if (!navigated_ && focusedField_ == &backField_
+        && std::any_of(rows_.begin(), rows_.end(), [](const Row& r) { return r.focusable; })) {
+        focusedField_ = nullptr;
+        focusedItem_.clear();
+        previousFocus = -1;
+        previousBar = -1;
+    }
 
     if (mouseDisabledFocus_ && focusedField_) {
         if (previousBar >= 0) {
@@ -1011,7 +1108,14 @@ std::pair<float, float> FormWidget::windowToLayout(float x, float y, int width, 
 
 bool FormWidget::clickIsBack(float x, float y) const
 {
-    return !editing_ && !pickerField_ && Forms::hitTest(hits_, x, y) == -2;
+    if (editing_ || pickerField_) {
+        return false;
+    }
+    // The hints' Back, the back button, or a crumb (going back that far)
+    int hit = Forms::hitTest(hits_, x, y);
+    return hit == -2 || hit >= crumbHit
+        || (hit >= barHit && hit < optionHit && hit - barHit < static_cast<int>(bar_.size())
+            && bar_[hit - barHit].field == &backField_);
 }
 
 bool FormWidget::click(float x, float y)
@@ -1024,8 +1128,8 @@ bool FormWidget::click(float x, float y)
     }
     if (pickerField_) {
         int hit = Forms::hitTest(hits_, x, y);
-        if (hit >= 2000000 && hit - 2000000 < static_cast<int>(pickerOptions_.size())) {
-            pickerSelection_ = hit - 2000000;
+        if (hit >= optionHit && hit - optionHit < static_cast<int>(pickerOptions_.size())) {
+            pickerSelection_ = hit - optionHit;
             return navigate(Nav::Select);
         }
         pickerField_ = nullptr;
@@ -1038,10 +1142,15 @@ bool FormWidget::click(float x, float y)
         return true;
     }
     if (hit == -2) return navigate(Nav::Back);
+    if (hit >= crumbHit) {
+        if (hit - crumbHit < static_cast<int>(crumbs_.size())) crumb_ = static_cast<size_t>(hit - crumbHit);
+        return true;
+    }
     mouseDisabledFocus_ = false;
-    if (hit >= 1000000) {
-        int index = hit - 1000000;
+    if (hit >= barHit) {
+        int index = hit - barHit;
         if (index >= static_cast<int>(bar_.size())) return true;
+        if (bar_[index].field == &backField_) return navigate(Nav::Back);   // as the hints' Back
         if (barFocus_ != index) confirm_.cancel();
         focusBar(index);
         focusGuarded_ = false;
@@ -1124,6 +1233,10 @@ bool FormWidget::navigate(Nav nav)
     stale_ = true;   // whatever happens next shows on the next draw
     wantedFocus_.clear();   // the user is moving on: an action's focus request is dropped
 
+    // Select on the back button is Back, whatever Back does here
+    if (nav == Nav::Select && backFocused()) {
+        nav = Nav::Back;
+    }
     const Row* row = focus_ >= 0 ? &rows_[focus_] : nullptr;
     const bool inBar = barFocus_ >= 0;
     const Field* field = row ? row->field : inBar ? bar_[barFocus_].field : nullptr;
@@ -1156,8 +1269,11 @@ bool FormWidget::navigate(Nav nav)
         moveFocus(1);
         break;
     case Nav::Left:
-    case Nav::Right:
-        if (inBar) {
+    case Nav::Right: {
+        // A screen of notes pages them, as it did before the back button made a bar of it
+        const bool pagesNotes = !row && (!inBar
+            || (barOnlyBack() && std::none_of(rows_.begin(), rows_.end(), [](const Row& r) { return r.focusable; })));
+        if (inBar && !pagesNotes) {
             moveInBar(nav == Nav::Right ? 1 : -1);
         }
         else if (row && row->kind == RowKind::Item) {
@@ -1168,7 +1284,7 @@ bool FormWidget::navigate(Nav nav)
                 pageResults(nav == Nav::Right ? 1 : -1);
             }
         }
-        else if (!field) {
+        else if (pagesNotes) {
             manualScroll_ = true;
             scroll_ = Forms::scrollRows(scroll_, (nav == Nav::Right ? 1 : -1) * pageRows_,
                                         static_cast<int>(rows_.size()), rowHeight(), pageRows_ * rowHeight());
@@ -1182,6 +1298,7 @@ bool FormWidget::navigate(Nav nav)
             }
         }
         break;
+    }
     case Nav::PageUp:
     case Nav::PageDown:
         jump(nav == Nav::PageUp);
@@ -1208,6 +1325,12 @@ bool FormWidget::navigate(Nav nav)
 
 void FormWidget::press(const Field& button)
 {
+    if (&button == &applyField_) {
+        if (picker_.applyProblem(shownPicks_).empty()) {
+            result_ = picker_.apply();
+        }
+        return;
+    }
     if (model_->actionProblem(button.action).empty() && confirm_.select(button)) {
         result_ = model_->runAction(button.action);
         edited_ = false;       // what was changed has been dealt with (saved, reset...)
@@ -1237,6 +1360,7 @@ void FormWidget::activate(const Row& row)
             browse.pattern = field.pattern;
             browse.start = field.start;
             browse.matching = field.matching;
+            browse.picks = field.picks;
             browse_ = browse;
         }
         else {
@@ -1268,7 +1392,10 @@ void FormWidget::activate(const Row& row)
         break;
     case FieldType::Link:
     case FieldType::Results:
-        if (!row.action.empty()) {
+        if (picker_.mark(row.pick)) {
+            edited_ = true;   // the hints point at Apply
+        }
+        else if (!row.action.empty()) {
             // A row that does something rather than open a screen (e.g. the file browser's files)
             if (model_->actionProblem(row.action).empty()) {
                 result_ = model_->runAction(row.action);
@@ -1283,6 +1410,7 @@ void FormWidget::activate(const Row& row)
             }
             else {
                 open.keepParams = true;
+                if (!field.pickFor.empty()) open.params = { { "pickFor", field.pickFor } };
             }
             result_ = open;
         }
@@ -1388,7 +1516,13 @@ void FormWidget::finishEditing(bool keep)
             }
             edit_.set(std::to_string(value));
         }
-        model_->set(focusedField_->bind, edit_.text);
+        // On a picker, a file typed into "Add Custom Emulator" is picked, as a browsed one is
+        if (auto picked = picker_.typed(*focusedField_, edit_.text)) {
+            result_ = picked;
+        }
+        else {
+            model_->set(focusedField_->bind, edit_.text);
+        }
         LOG_DEBUG("Forms", focusedField_->label + " set to \"" + edit_.text + "\"");
         if (edit_.text != editOriginal_ && !focusedField_->live) {
             edited_ = true;   // the hints point at Save (when there's a bar and it can run now)
@@ -1542,7 +1676,8 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
         return parts;
     }
     if (row && row->kind == RowKind::Item) {
-        add(row->action.empty() && (!field || field->open.empty()) ? "" : row->action.compare(0, 12, "browse.pick:") == 0 ? "Select: choose" : "Select: open");
+        add(picker_.active() && !row->pick.empty() ? "Select: choose"
+            : row->action.empty() && (!field || field->open.empty()) ? "" : row->action.compare(0, 12, "browse.pick:") == 0 ? "Select: choose" : "Select: open");
         add("Page up/down: page");
         add(field && field->letterJump ? "Left/Right: letter" : "Left/Right: page", nullptr, field && field->letterJump ? 0 : 1);
         if (letterControls_) {
@@ -1576,21 +1711,27 @@ std::vector<FormWidget::HintPart> FormWidget::hintParts() const
         }
     }
     if (std::none_of(rows_.begin(), rows_.end(), [](const Row& r) { return r.focusable; })) {
-        add(inBar ? "Up/Down: scroll   Page up/down: page" : "Up/Down: scroll   Left/Right: page   Page up/down: page");
+        add(inBar && !barOnlyBack() ? "Up/Down: scroll   Page up/down: page" : "Up/Down: scroll   Left/Right: page   Page up/down: page");
     }
     // The jump to the pinned bar; after a change that can be saved, in the success color
     if (barCanFocus() && !(row && row->kind == RowKind::Item)) {
         if (inBar) {
-            add("Left/Right: choose");
+            if (!barOnlyBack()) {
+                add("Left/Right: choose");
+            }
             if (std::any_of(rows_.begin(), rows_.end(), [](const Row& r) { return r.focusable; })) {
                 add("Page up: back");
             }
         }
         else {
+            // Not when it's to the back button: "Back: return" says that already
             int target = barTargetIndex();
             const BarButton& button = bar_[target];
-            bool ready = Forms::primaryHint(*button.field, edited_, button.enabled && button.problem.empty());
-            add("Page down: " + button.field->label, ready ? severityFont(Forms::Severity::Ok, nullptr) : nullptr, button.field->primary ? 4 : 3);
+            bool ready = Forms::jumpHintReady(*button.field, edited_, button.enabled && button.problem.empty(),
+                                              button.field == &applyField_);
+            if (button.field != &backField_) {
+                add("Page down: " + button.field->label, ready ? severityFont(Forms::Severity::Ok, nullptr) : nullptr, button.field->primary ? 4 : 3);
+            }
         }
     }
     // Informational text is drawn last, in the room navigation leaves.
@@ -1813,13 +1954,17 @@ void FormWidget::drawBar(float barTop, float left, float width, float padding)
         widths.push_back(painter_.textWidth(button.field->label, size) + size * buttonPadding * 2.0f);
     }
     std::vector<Forms::BarSlot> slots = Forms::layoutBar(widths, width, size * buttonGap);
+    // The back button at the right end, where it is on every screen
+    if (!slots.empty() && bar_.back().field == &backField_) {
+        slots.back().x = std::max(slots.back().x, width - slots.back().width);
+    }
     for (size_t i = 0; i < bar_.size(); i++) {
         const BarButton& button = bar_[i];
         const Forms::BarSlot& slot = slots[i];
         float x = left + slot.x;
         float boxY = y + slot.line * row + row * 0.08f;
         float boxH = row * 0.84f;
-        hits_.push_back({x, boxY, slot.width, boxH, 1000000 + static_cast<int>(i)});
+        hits_.push_back({x, boxY, slot.width, boxH, barHit + static_cast<int>(i)});
         bool focused = static_cast<int>(i) == barFocus_;
         if (focused) {
             if (focusImage_) {
@@ -1884,8 +2029,11 @@ void FormWidget::draw()
     const float pinnedHeight = barHeight();
     const float visible = height - hintsHeight - statusHeight - pinnedHeight;
     const float textOffset = (row - size) / 2.0f;
-    const float valueX = left + labelWidth();
-    const float valueWidth = width - labelWidth();
+    const float inset = std::max(0.0f, style_.textInset < 0 ? size * 0.35f : style_.textInset);
+    const float textLeft = left + inset;
+    const float textWidth = std::max(0.0f, width - inset);
+    const float valueX = left + labelWidth() + inset;
+    const float valueWidth = std::max(0.0f, width - labelWidth() - inset);
     const float gap = size * 0.5f;
     const float scale = pixelScale();
 
@@ -1979,45 +2127,69 @@ void FormWidget::draw()
                 painter_.rect(left - padding / 2.0f, y, width + padding, row, style_.confirmBackground, style_.confirmBackgroundAlpha);
             }
         }
+        else if (r.kind == RowKind::Item && picker_.isMarked(r.pick)) {
+            // A picker's chosen row stays highlighted, fainter than focus
+            painter_.rect(left - padding / 2.0f, y, width + padding, row, style_.focusBackground, style_.focusBackgroundAlpha * 0.5f);
+        }
 
         switch (r.kind) {
         case RowKind::Title: {
-            const bool showBack = style_.showBackButton && !editing_;
-            const std::string& backText = backCloses_ ? style_.closeText : style_.backText;
-            const float backSize = size;
-            const float backWidth = showBack ? std::min(width, painter_.textWidthWith(backFont_, backText, backSize)) : 0.0f;
-            const float offset = showBack ? std::min(width, backWidth + gap) : 0.0f;
-            if (showBack && backWidth > 0.0f) {
-                painter_.textWith(backFont_, backText, left, y + (row - backSize) / 2.0f, backWidth, backSize, style_.headerAlpha);
-                hits_.push_back({left, y, backWidth, row, -2});
-            }
-            const float titleLeft = left + offset;
-            const float available = width - offset;
-            std::string detail = style_.showTitle ? (r.detail.empty() ? titleStatus_ : r.detail) : "";
-            if (painter_.textWidth(r.text, size * 1.3f) + painter_.textWidth(detail, size * noteScale) + gap > available) {
-                const std::string suffix = " changes apply when you close Manage";
-                size_t at = detail.find(suffix);
-                if (at != std::string::npos) detail.replace(at, suffix.size(), " changes waiting");
-                else if (detail == "1 change applies when you close Manage") detail = "1 change waiting";
-            }
-            FontManager* titleFont = severityFont(titleSeverity_, infoFont_);
+            // The path to this screen, "Manage > Launchers > Add a launcher": the
+            // screens before it fainter, each going back there when clicked
             const float titleSize = size * 1.3f;
-            float titleWidth = available;
+            const float titleNeeds = painter_.textWidth(r.text, titleSize);
+            const float separator = painter_.textWidth(crumbSeparator, titleSize);
+            const float ellipsis = painter_.textWidth("...", titleSize);
+            std::vector<float> crumbWidths;
+            float pathNeeds = titleNeeds;
+            for (const std::string& crumb : crumbs_) {
+                crumbWidths.push_back(painter_.textWidth(crumb, titleSize));
+                pathNeeds += crumbWidths.back() + separator;
+            }
+            const std::string detail = r.detail.empty() ? titleStatus_ : r.detail;
+            FontManager* titleFont = severityFont(titleSeverity_, infoFont_);
+            float pathWidth = width;
             if (!detail.empty()) {
-                // The title's detail on the right, smaller, as much as the title leaves
+                // The title's detail on the right, smaller, as much as the path leaves
                 const float detailSize = size * noteScale;
                 float detailNeeds = painter_.textWidthWith(titleFont, detail, detailSize);
-                Forms::RowSplit split = Forms::splitRow(painter_.textWidth(r.text, titleSize), detailNeeds, available, gap, 0.6f);
+                Forms::RowSplit split = Forms::splitRow(pathNeeds, detailNeeds, width, gap, 0.6f);
                 painter_.textWith(titleFont, detail, left + width - std::min(detailNeeds, split.detail),
                                   y + (row - detailSize) / 2.0f, split.detail, detailSize, 1.0f);
-                titleWidth = split.label;
+                pathWidth = split.label;
             }
-            painter_.text(r.text, titleLeft, y + (row - titleSize) / 2.0f, titleWidth, titleSize, false, 1.0f);
+            Forms::CrumbFit fit = Forms::fitCrumbs(crumbWidths, titleNeeds, separator, ellipsis, pathWidth);
+            const float titleY = y + (row - titleSize) / 2.0f;
+            float x = left;
+            auto faint = [&](const std::string& text, float textWidth) {
+                // A little extra room: measured exactly, it mustn't end in "..."
+                painter_.text(text, x, titleY, textWidth + 1.0f, titleSize, false, style_.crumbAlpha);
+                x += textWidth;
+            };
+            if (fit.ellipsis) {
+                faint("...", ellipsis);
+                faint(crumbSeparator, separator);
+            }
+            for (size_t c = fit.first; c < crumbs_.size(); c++) {
+                hits_.push_back({x, y, crumbWidths[c] + separator, row, crumbHit + static_cast<int>(c)});
+                faint(crumbs_[c], crumbWidths[c]);
+                faint(crumbSeparator, separator);
+            }
+            painter_.text(r.text, x, titleY, fit.title, titleSize, false, 1.0f);
             break;
         }
         case RowKind::Header: {
             float headerSize = size * noteScale;
-            painter_.textWith(headerFont_, r.text, left, y + (row - headerSize) / 2.0f, width, headerSize, style_.headerAlpha);
+            painter_.textWith(headerFont_, r.text, textLeft, y + (row - headerSize) / 2.0f, textWidth, headerSize, style_.headerAlpha);
+            if (!r.columnWidths.empty()) {
+                float x = textLeft + r.columnWidths[0];
+                float cg = style_.columnGap < 0 ? size * 1.5f : style_.columnGap;
+                for (size_t c = 0; c < r.columns.size(); ++c) {
+                    x += cg;
+                    painter_.textWith(headerFont_, r.columns[c], x, y + (row - headerSize) / 2.0f, r.columnWidths[c + 1], headerSize, style_.headerAlpha);
+                    x += r.columnWidths[c + 1];
+                }
+            }
             if (style_.separatorAlpha > 0.0f) {
                 painter_.rect(left, y + row - line, width, line, style_.separator, style_.separatorAlpha);
             }
@@ -2027,8 +2199,8 @@ void FormWidget::draw()
             // isError marks a question that needs an answer, e.g. a confirmation
             float noteSize = size * noteScale;
             float noteY = y + (row - noteSize) / 2.0f;
-            float noteX = r.indent ? valueX : left;
-            float noteWidth = r.indent ? valueWidth : width;
+            float noteX = r.indent ? valueX : textLeft;
+            float noteWidth = r.indent ? valueWidth : textWidth;
             if (r.isError) {
                 painter_.textWith(errorFont_, r.text, noteX, noteY, noteWidth, noteSize, 1.0f);
             }
@@ -2043,12 +2215,12 @@ void FormWidget::draw()
         }
         case RowKind::Value:
             if (r.field) {
-                painter_.text(r.field->label, left, textY, labelWidth() - gap, size, false, 1.0f);
+                painter_.text(r.field->label, textLeft, textY, std::max(0.0f, labelWidth() - gap - inset), size, false, 1.0f);
             }
             painter_.textWith(severityFont(r.severity, nullptr), r.text, valueX, textY, valueWidth, size, 1.0f);
             break;
         case RowKind::Item: {
-            float x = left;
+            float x = textLeft;
             if (r.thumbnail) {
                 float thumbWidth = row * 1.4f;
                 float thumbHeight = row * 0.84f;
@@ -2063,6 +2235,29 @@ void FormWidget::draw()
                     drawPicture(thumbnail, x, thumbY, thumbWidth, thumbHeight, true, false);
                 }
                 x += thumbWidth + gap;
+            }
+            // On a picker, rows that can be chosen leave room for the mark ("*") of the chosen one
+            float markWidth = 0.0f;
+            if (picker_.active() && !r.pick.empty()) {
+                markWidth = painter_.textWidth("* ", size);
+                if (picker_.isMarked(r.pick)) {
+                    painter_.text("*", x, textY, markWidth, size, focused, 1.0f);
+                }
+                x += markWidth;
+            }
+            if (!r.columnWidths.empty()) {
+                painter_.text(r.text, x, textY, std::max(0.0f, r.columnWidths[0] - markWidth), size, focused, 1.0f);
+                x = textLeft + r.columnWidths[0];
+                float cg = style_.columnGap < 0 ? size * 1.5f : style_.columnGap;
+                for (size_t c = 1; c < r.columnWidths.size(); ++c) {
+                    x += cg;
+                    if (c <= r.columns.size()) {
+                        bool last = c + 1 == r.columnWidths.size();
+                        painter_.textWith(last ? severityFont(r.severity, detailFont_) : detailFont_, r.columns[c - 1], x, textY, r.columnWidths[c], size, last && r.severity != Forms::Severity::None ? 1.0f : style_.rowDetailAlpha);
+                    }
+                    x += r.columnWidths[c];
+                }
+                break;
             }
             // A row standing for a screen to go to ends in the link marker, as a link does
             float right = left + width;
@@ -2096,11 +2291,11 @@ void FormWidget::draw()
         }
         case RowKind::Progress: {
             auto progress = Forms::parseProgress(r.value);
-            float x = r.field->label.empty() ? left : valueX;
+            float x = r.field->label.empty() ? textLeft : valueX;
             float w = r.field->label.empty() ? width : valueWidth;
             float h = row * std::clamp(style_.progressHeight, 0.0f, 1.0f);
             float barY = y + (row - h) / 2.0f;
-            if (!r.field->label.empty()) painter_.text(r.field->label, left, textY, labelWidth(), size, false, 1.0f);
+            if (!r.field->label.empty()) painter_.text(r.field->label, textLeft, textY, std::max(0.0f, labelWidth() - inset), size, false, 1.0f);
             painter_.rect(x, barY, w, h, style_.progressBackground, style_.progressBackgroundAlpha);
             float start = 0.0f, fill = progress.fraction;
             if (progress.kind == Forms::ProgressKind::Busy) { fill = 0.25f; start = (SDL_GetTicks() % 1500) / 1500.0f * (1.0f - fill); }
@@ -2111,7 +2306,7 @@ void FormWidget::draw()
             const Field& field = *r.field;
             bool labelled = !field.label.empty();
             if (labelled && inView) {
-                painter_.text(field.label, left, textY, labelWidth() - gap, size, false, 1.0f);
+                painter_.text(field.label, textLeft, textY, std::max(0.0f, labelWidth() - gap - inset), size, false, 1.0f);
             }
             // Loaded at the size addImage asked for; cut off where its rows are scrolled out
             float boxWidth = labelled ? valueWidth : width;
@@ -2124,7 +2319,7 @@ void FormWidget::draw()
         case RowKind::Spacer:
             break;
         case RowKind::TextLine:
-            drawTextLine(r, r.field->label.empty() ? left : valueX, textY, highlighted, r.enabled ? 1.0f : style_.disabledAlpha);
+            drawTextLine(r, r.field->label.empty() ? textLeft : valueX, textY, highlighted, r.enabled ? 1.0f : style_.disabledAlpha);
             break;
         case RowKind::Field: {
             const Field& field = *r.field;
@@ -2133,15 +2328,20 @@ void FormWidget::draw()
             if (focused && !r.problem.empty()) {
                 alpha = std::max(alpha, 0.6f);
             }
-            painter_.text(field.label, left, textY, labelWidth() - gap, size, focused, alpha);
+            bool isLink = field.type == FieldType::Link;
+            const float markerWidth = isLink && !style_.linkMarker.empty() ? painter_.textWidthWith(detailFont_, style_.linkMarker, size) : 0.0f;
+            // A link without a status or a button has nothing beside its label,
+            // so the label has the row up to the link marker, not just the label column
+            const bool labelAlone = (isLink || field.type == FieldType::Button) && r.value.empty() && field.hint.empty();
+            const float labelRoom = labelAlone ? width - inset - (markerWidth > 0.0f ? markerWidth + gap : 0.0f)
+                                               : labelWidth() - gap - inset;
+            painter_.text(field.label, textLeft, textY, std::max(0.0f, labelRoom), size, focused, alpha);
             if (isMultiline(&field)) {
-                drawTextLine(r, field.label.empty() ? left : valueX, textY, focused, alpha);
+                drawTextLine(r, field.label.empty() ? textLeft : valueX, textY, focused, alpha);
                 break;
             }
             float fieldValueWidth = valueWidth;
-            bool isLink = field.type == FieldType::Link;
-            if (isLink && !style_.linkMarker.empty()) {
-                float markerWidth = painter_.textWidthWith(detailFont_, style_.linkMarker, size);
+            if (markerWidth > 0.0f) {
                 if (focused) {
                     painter_.text(style_.linkMarker, left + width - markerWidth, textY, markerWidth, size, true, alpha);
                 }
@@ -2220,8 +2420,8 @@ void FormWidget::draw()
             int index = pickerTop_ + i;
             float y = panelTop + i * row;
             if (index == pickerSelection_) drawHighlight(y, row);
-            painter_.text(pickerOptions_[index].second, left, y + textOffset, width, size, false, 1.0f);
-            hits_.push_back({left - padding / 2, y, width + padding, row, 2000000 + index});
+            painter_.text(pickerOptions_[index].second, left + inset, y + textOffset, std::max(0.0f, width - inset), size, false, 1.0f);
+            hits_.push_back({left - padding / 2, y, width + padding, row, optionHit + index});
         }
     }
     if (style_.showHints) {

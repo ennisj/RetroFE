@@ -299,14 +299,19 @@ void RetroArchProvider::enter(const Screen& screen)
 
 std::string RetroArchProvider::leaving(const Screen& screen)
 {
+    return unsaved(screen) ? unsavedWarning : "";
+}
+
+bool RetroArchProvider::unsaved(const Screen& screen)
+{
     Tile t = Tile::Settings;
-    if (!tileOf(kindOf(screen.form), t)) return "";
+    if (!tileOf(kindOf(screen.form), t)) return false;
     auto found = tiles_.find(static_cast<int>(t));
-    if (found == tiles_.end() || !found->second.loaded) return "";
+    if (found == tiles_.end() || !found->second.loaded) return false;
     for (const auto& [id, value] : found->second.edits.changes()) {
-        if (value != "keep") return unsavedWarning;
+        if (value != "keep") return true;
     }
-    return "";
+    return false;
 }
 
 void RetroArchProvider::discard(const Screen& screen)

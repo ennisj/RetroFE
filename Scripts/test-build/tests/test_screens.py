@@ -56,6 +56,64 @@ class ScreensTests(unittest.TestCase):
         self.assertEqual(steps[3]['args'], [' a b  '])
         self.assertEqual(steps[1]['args'], ['hello world', 2])
 
+    def test_bundled_scripts_parse(self):
+        """Every script CI runs is valid, the setup's reload waits included."""
+        folder = SCRIPT.parent / 'scripts'
+        names = sorted(path.name for path in folder.glob('*.txt'))
+        self.assertIn('setup-first-setup.txt', names)
+        for name in names:
+            with self.subTest(script=name):
+                screens.parse_script((folder / name).read_text(encoding='utf-8-sig'))
+
+    def test_setup_waits_for_each_reload_in_turn(self):
+        """The setup script waits on the lines RetroFE logs after each automatic reload, numbered in order."""
+        source = (SCRIPT.parent / 'scripts' / 'setup-first-setup.txt').read_text(encoding='utf-8-sig')
+        waits = [step['args'] for step in screens.parse_script(source) if step['op'] == 'wait-log']
+        reopened = [text for text, _ in waits if text.startswith('Manage reopened')]
+        restored = [text for text, _ in waits if text.startswith("Manage's screens restored")]
+        self.assertEqual(reopened, ['Manage reopened (reload %d)' % n for n in (1, 2, 3)])
+        self.assertEqual(restored, ["Manage's screens restored (reload %d)" % n for n in (1, 2, 3)])
+        self.assertTrue(all(timeout >= 60 for _, timeout in waits))
+        # The same words as RetroFE writes them (Manager::AfterReload::reopenedLine, restoredLine)
+        header = (SCRIPT.parents[3] / 'RetroFE' / 'Source' / 'Manager' / 'AfterReload.h').read_text(encoding='utf-8')
+        self.assertIn('"Manage reopened (reload " + std::to_string(n) + ")"', header)
+        self.assertIn('"Manage\'s screens restored (reload " + std::to_string(n) + ")"', header)
+
+    def test_wait_log_waits_for_a_line_written_later(self):
+        """wait-log polls the log until the text is there, then goes on."""
+        class Process:
+            pid = 1
+            returncode = None
+            def poll(self):
+                return self.returncode
+            def kill(self):
+                self.returncode = 1
+            def wait(self):
+                return self.returncode
+
+        process = Process()
+        class Window:
+            def window(self, pid):
+                return 1
+            def post(self, *args):
+                process.returncode = 0
+
+        script = self.root / 'script.txt'
+        script.write_text('wait-log Manage reopened (reload 1) 30\nquit\n')
+        log = self.root / 'log.txt'
+        log.write_text('[INFO] [Manager] Manage reopened (reload 10) on manage\n')   # not the first reload's line
+        polls = []
+        def later(seconds):
+            polls.append(seconds)
+            if len(polls) == 3:
+                with log.open('a') as out:
+                    out.write('[INFO] [Manager] Manage reopened (reload 1) on manage\n')
+        with patch.object(screens, 'Windows', Window), patch.object(screens.subprocess, 'Popen', return_value=process), patch.object(screens.time, 'sleep', side_effect=later):
+            self.assertEqual(screens.run(self.root, script, self.root / 'out'), 0)
+        result = json.loads((self.root / 'out/results.json').read_text())
+        self.assertTrue(result['steps'][0]['ok'])
+        self.assertGreaterEqual(len(polls), 3)
+
     def test_click_parse(self):
         self.assertEqual(screens.parse_script('click 0 1')[0]['args'], [0.0, 1.0])
         self.assertEqual(screens.parse_script('click 0.25 0.75')[0]['args'], [0.25, 0.75])

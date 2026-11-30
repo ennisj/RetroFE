@@ -31,6 +31,10 @@ public:
         std::string form;
         Forms::Params params;
         Forms::Focus focus;    // saved when another screen is opened over it
+        // Its title when it was last shown, a bound one included (a
+        // launcher's name), for the crumbs of the screens over it: a bound
+        // title reads the current screen's params, so it's kept, not read again
+        std::string title = {};
     };
 
     // Most screens deep; opening another drops the oldest but the first
@@ -54,6 +58,11 @@ public:
     // Shows another screen in place of the current one (e.g. a new record's
     // details in place of the form that added it), so Back skips the old one
     void replace(const std::string& form, const Forms::Params& params);
+
+    // The current screen's title as shown (see Frame::title)
+    void setTitle(const std::string& title);
+    // Another screen's, 0 the first (e.g. read again after a reload)
+    void setTitle(size_t index, const std::string& title);
 
     // Returns to the previous screen. False when there's none, i.e. the manager closes.
     bool back();

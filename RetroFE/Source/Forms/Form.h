@@ -112,10 +112,14 @@ namespace Forms
         std::string pattern;      // File: e.g. "*.exe;*.bat"
         std::string empty;        // List, Results: text shown when there's nothing in it
         std::string open;         // Link, Results: id of the form to open
+        std::string pickFor;      // Link: opens its form as a picker for this binding (see Picker), e.g. emulator:newCore
+        bool picks = false;       // File (pick="yes"): on a picker, the file chosen is what it picks, applied at once
         std::string param;        // Results: parameter the chosen row's id is passed as (default "id")
         std::string start;        // Folder, File: model key of a folder the browser opens in when the field is empty, e.g. a slot's media folder
+        std::vector<std::string> columns; // Results: column headings
         std::string matching;     // Folder: model key of the extensions ("zip,7z") the browser counts in each folder
         bool picker = false;      // Choice: Select opens a list of options
+        bool autoFocus = true;    // autofocus="no": never the row a screen opens on, e.g. a rarely used button listed first
         bool letterJump = false;  // Results (jump="letter"): Left/Right jump to the previous/next first letter instead of a page
         std::string preview;      // model key of a picture (absolute path) shown in a help panel while the field is focused
         Severity severity = Severity::None;  // Note: how it's drawn when the model doesn't say (severity="warning")
@@ -132,6 +136,10 @@ namespace Forms
     };
 
     bool primaryHint(const Field& button, bool edited, bool ready);
+    // The "Page down: <button>" hint is in the success color when that press does
+    // what the screen is for: on a picker, Apply when it can run; else a primary
+    // button that can run after an edit (primaryHint)
+    bool jumpHintReady(const Field& button, bool edited, bool ready, bool pickerApply);
     std::vector<int> fitHints(const std::vector<float>& widths, const std::vector<int>& priorities, float width, float gap, float reserved = 0.0f);
 
     struct Form
@@ -139,7 +147,9 @@ namespace Forms
         std::string id;
         std::string title;
         std::string titleBind;    // model key whose value replaces the title when set
+        std::string back;         // the back button's label, when "Back" doesn't say it (see backLabel)
         std::string focus;        // field to focus when opened fresh
+        std::string marked;       // as a picker: model key of the row to mark first when it has a value (see Picker)
         std::vector<Field> fields;
     };
 
@@ -160,6 +170,11 @@ namespace Forms
         bool link = false;
         std::string action;   // when set, choosing the row runs this action instead of opening the field's form
         Severity severity = Severity::None;   // how detail is drawn, e.g. Warning for "Won't start"
+        std::vector<std::string> columns = {};
+        // On a screen opened as a picker (see Picker): what choosing this row
+        // picks. Select marks the row instead of opening it; rows without one
+        // act as they always do (e.g. open a screen to install something first)
+        std::string pick = {};
     };
 
     struct Rows
@@ -229,10 +244,9 @@ namespace Forms
             bool info = false;
 
             // RetroFE has to reload to show the change: the manager closes and
-            // RetroFE reloads now. To reload once the user closes the manager
-            // instead, providers call Services::requestReload. With open set,
+            // RetroFE reloads now. For a reload when it is safe, providers call Services::requestReload. With open set,
             // Manage opens again on that form (with params) once RetroFE is
-            // back, showing the message there (the hub's "Apply changes now").
+            // back, showing the message there.
             bool reload = false;
 
 
@@ -270,6 +284,73 @@ namespace Forms
         };
         virtual Result runAction(const std::string& action) = 0;
     };
+
+    // A screen opened to pick a value for a field of the screen under it: its
+    // params name the binding (pickFor=emulator:newCore) and, set by the
+    // manager when it opens the screen unless the opener does, the value that
+    // binding had then (pickValue). Select on a results row with a pick value
+    // marks it; Apply gives the binding the marked value back on the screen
+    // under it; Back (labelled Cancel) leaves it as it was. The mark starts on
+    // the row of the value it has, or on marked when that's given (the form's
+    // marked=, e.g. the emulator just installed from it). Free of drawing, so
+    // both renderers share it.
+    class Picker
+    {
+    public:
+        void open(const std::string& pickFor, const std::string& current, const std::string& marked = {})
+        {
+            pickFor_ = pickFor;
+            current_ = current;
+            marked_ = marked.empty() ? current : marked;
+        }
+        void close() { *this = Picker(); }
+        bool active() const { return !pickFor_.empty(); }
+        const std::string& pickFor() const { return pickFor_; }
+
+        // Select on a row: marks it when it has a pick value (true); false
+        // when it hasn't, and the row acts as it would anywhere else
+        bool mark(const std::string& pick);
+        bool isMarked(const std::string& pick) const { return active() && !pick.empty() && pick == marked_; }
+        const std::string& marked() const { return marked_; }
+
+        // Why Apply can't run with these rows shown (their pick values): no
+        // row shown is marked, or the marked one is the value it has already.
+        // "" when it can.
+        std::string applyProblem(const std::vector<std::string>& shown) const;
+
+        // What Apply asks the manager to do (Result::pickFor and pick)
+        Model::Result apply() const;
+
+        // Text typed (or entered in ImGui) into a pick="yes" file field: the
+        // file it picks, applied as one chosen in the file browser is (Apply's
+        // result, with that pick). Nothing when this isn't a picker, the field
+        // doesn't pick or nothing was typed: then the field just takes the text.
+        std::optional<Model::Result> typed(const Field& field, const std::string& text) const;
+
+    private:
+        std::string pickFor_;
+        std::string current_;
+        std::string marked_;
+    };
+
+    // The label of the back button that ends a screen's bar: the form's back
+    // attribute when it has one; else Cancel when leaving drops something
+    // (unsaved edits the leave warning would ask about, or a picker's mark),
+    // Close when leaving closes Manage, and Back otherwise
+    std::string backLabel(const std::string& formBack, bool drops, bool closes);
+
+    // The title row's path, "Manage > Launchers > Add a launcher": which of
+    // the screens under the current one (crumbs, oldest first, as widths)
+    // fit in width with the title after them, separator (" > ") apart. Crumbs
+    // go from the left first, "... > " (ellipsis wide, then a separator) in
+    // their place; then that goes too and the title is cut short last.
+    struct CrumbFit
+    {
+        size_t first = 0;        // the first crumb shown; crumbs.size() for none
+        bool ellipsis = false;   // "... > " before it
+        float title = 0.0f;      // the width the title gets
+    };
+    CrumbFit fitCrumbs(const std::vector<float>& crumbs, float title, float separator, float ellipsis, float width);
 
     // How a status message is shown: a success (statusColor), a neutral
     // note when nothing happened or for a prompt (infoColor), an error (errorColor)
@@ -398,6 +479,8 @@ namespace Forms
     inline bool canActivate(bool enabled, const std::string& problem) { return enabled && problem.empty(); }
     float scrollRows(float scroll, int direction, int rows, float rowHeight, float visibleHeight);
 
+    std::vector<float> columnWidths(float label, const std::vector<float>& values, float width, float gap);
+
     struct RowSplit
     {
         float label = 0.0f;
@@ -483,6 +566,19 @@ namespace Forms
     // run now, and doesn't ask to confirm, so a jump never lands on Delete),
     // else the first. -1 when there are none.
     int barTarget(const std::vector<bool>& ready);
+
+    // The same for a whole bar (FormWidget's), each button as below: on a picker,
+    // Apply, even while it can't run, so its hint says why ("Choose one first.");
+    // else barTarget among the buttons that take focus, the back button only
+    // when it's the only one. -1 when none can.
+    struct BarButtonState
+    {
+        bool focusable = true;   // enabledWhen holds
+        bool ready = true;       // can run now, and doesn't ask to confirm
+        bool back = false;       // the back button at the bar's end
+        bool apply = false;      // a picker's Apply
+    };
+    int barJumpTarget(const std::vector<BarButtonState>& bar);
 
     // Where a bar's buttons go: left to right, gap apart, each as wide as it
     // asks, starting a new line when the next one doesn't fit in width (one

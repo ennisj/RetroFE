@@ -36,6 +36,7 @@
 #include "../Source/Manager/Emulators/EmulatorProvider.h"
 #include "../Source/Manager/ManagerModel.h"
 #include "../Source/Manager/Systems/SystemProvider.h"
+#include "../Source/Utility/Utils.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <chrono>
@@ -118,6 +119,23 @@ namespace
             }
             transfer.error = "never stopped";
             return false;
+        }
+    };
+
+    // Serves as ServingHttp does, once let go: an install that's still running
+    // while the test moves to other screens
+    class GatedHttp : public ServingHttp
+    {
+    public:
+        std::atomic<bool> entered{ false }, release{ false };
+        bool download(const std::string& url, const std::string& file, uint64_t offset,
+                      const Progress& progress, Transfer& transfer) override
+        {
+            entered = true;
+            auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (!release && std::chrono::steady_clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            return ServingHttp::download(url, file, offset, progress, transfer);
         }
     };
 
@@ -410,10 +428,14 @@ static Test::Suite downloadScreens("download screens", [] {
         check(f.waitForJob(), "the check finishes");
         std::time_t checkedTime = static_cast<std::time_t>(f.seconds);
         std::tm* local = std::localtime(&checkedTime);
-        char clock[16] = "";
-        std::strftime(clock, sizeof(clock), "%H:%M", local);
-        checkEqual(f.model->get("download:checkStatus"), std::string("Versions checked at ") + clock + ".", "cache check time shown");
+        checkEqual(f.model->get("download:checkStatus"), "", "nothing to say once checked");
+        char dateTime[32] = "";
+        std::strftime(dateTime, sizeof(dateTime), "%Y-%m-%d %H:%M", local);
+        checkEqual(f.model->get("download:checkedAt"), dateTime, "local date and time shown");
         checkEqual(f.detail("emulator-retroarch"), "Installed 1.22.1, 1.22.2 available", "an update");
+        auto table = f.model->rows("download:emulators", 200);
+        auto updated = std::find_if(table.items.begin(), table.items.end(), [](const Forms::Row& row) { return row.id == "emulator-retroarch"; });
+        check(updated != table.items.end() && updated->columns == std::vector<std::string>({"1.22.1", "Needs update"}) && updated->severity == Forms::Severity::Warning, "update columns");
         checkEqual(f.detail("emulator-duckstation"), "Not installed, 0.1.12083 available", "not installed");
         checkEqual(f.detail("emulator-pcsx2"), "Installed 2.8.2", "up to date");
         checkEqual(f.detail("emulator-mame"), "Not installed, no Windows release", "nothing offered");
@@ -429,8 +451,7 @@ static Test::Suite downloadScreens("download screens", [] {
         checkEqual(f.model->get("download:source"), "libretro's server (buildbot.libretro.com)", "where it comes from");
         checkEqual(f.model->get("download:checksumNote"), "libretro doesn't publish a checksum for this download.", "no checksum");
         check(f.model->get("download:canUpdate") == "yes" && f.model->get("download:canInstall") == "no", "Update, not Install");
-        check(contains(f.confirmation("download-emulator", "download.update"), "Download RetroArch from libretro's server (buildbot.libretro.com)?"),
-              "the update names the source: " + f.confirmation("download-emulator", "download.update"));
+        checkEqual(f.confirmation("download-emulator", "download.update"), "", "update has no confirmation");
         f.model->leaving(f.model->screen());
         f.model->setScreen("download-emulators", {});
         f.model->update(0.01f);
@@ -442,7 +463,7 @@ static Test::Suite downloadScreens("download screens", [] {
         f.seconds += 1800;
         f.model->setScreen("download-emulators", {});
         check(f.waitForJob() && fake->requested.size() == asked, "opening again within an hour uses cache");
-        checkEqual(f.model->get("download:checkStatus"), std::string("Versions checked at ") + clock + ".", "reopening shows the original check time");
+        checkEqual(f.model->get("download:checkedAt"), dateTime, "reopening shows the original check time");
 
         // Check again asks again
         f.seconds += 120;
@@ -487,9 +508,7 @@ static Test::Suite downloadScreens("download screens", [] {
         f.model->setScreen("download-emulator", duck);
         checkEqual(f.model->get("download:source"), "github.com/stenzek/duckstation", "where it comes from");
         checkEqual(f.model->get("download:size"), Downloads::describeSize(content.size()), "its size");
-        checkEqual(f.confirmation("download-emulator", "download.install"),
-                   "Download DuckStation from github.com/stenzek/duckstation? RetroFE checks the published checksum, but not what it contains.",
-                   "the confirmation names the source");
+        checkEqual(f.confirmation("download-emulator", "download.install"), "", "install has no confirmation");
         check(contains(f.confirmation("download-emulator", "download.remove"), "settings and saves stay in emulators\\DuckStation"),
               "Remove says what stays");
         checkEqual(f.model->actionProblem("download.update"), "It isn't installed.", "nothing to update");
@@ -500,7 +519,7 @@ static Test::Suite downloadScreens("download screens", [] {
                    "DuckStation is installed in emulators\\DuckStation, with the launcher DuckStation.", "the message names the launcher");
         check(f.model->severity("download:message") == Forms::Severity::Ok, "as good news");
         check(fs::exists(root + "/launchers.windows/DuckStation.conf"), "launchers.windows/DuckStation.conf");
-        check(f.indexer.changesPending(), "the library is marked changed, so RetroFE reloads when Manage closes");
+        check(f.indexer.changesPending(), "the library is marked changed, so RetroFE reloads once nothing holds it");
         check(f.model->get("download:isInstalled") == "yes" && f.model->get("download:canInstall") == "no", "installed now");
         checkEqual(f.model->get("download:launcher"), "DuckStation", "its launcher");
 
@@ -667,6 +686,7 @@ static Test::Suite downloadScreens("download screens", [] {
         checkEqual(f.model->get("download:needsRetroArch"), "no", "RetroArch is installed");
         Forms::Rows cores = f.model->rows("download:cores", 1000);
         check(cores.items.size() == 2, "both cores: " + std::to_string(cores.items.size()));
+        check(std::all_of(cores.items.begin(), cores.items.end(), [](const Forms::Row& row) { return row.columns.size() == 2 && row.columns[1] == "Not installed"; }), "core status columns");
         auto systems = f.model->options("download:coreSystems");
         check(systems.size() >= 2 && systems[0].first == "all"
               && std::any_of(systems.begin(), systems.end(), [](const auto& option) { return option.first == "Sega"; }), "a System choice");
@@ -685,7 +705,7 @@ static Test::Suite downloadScreens("download screens", [] {
 
         f.model->setScreen("download-core", { { "core", "genesis_plus_gx" } });
         checkEqual(f.model->get("download:name"), "Genesis Plus GX", "title");
-        check(contains(f.confirmation("download-core", "download.install"), "from libretro's server (buildbot.libretro.com)?"), "names the source");
+        checkEqual(f.confirmation("download-core", "download.install"), "", "core install has no confirmation");
         check(f.model->runAction("download.install").ok, "Install starts");
         check(f.waitForJob(), "installed");
         checkEqual(f.model->get("download:message"), "Genesis Plus GX is installed, with the launcher RetroArch Genesis Plus GX.", "names its launcher");
@@ -705,12 +725,249 @@ static Test::Suite downloadScreens("download screens", [] {
         check(g.model->rows("download:cores", 100).items.empty(), "no cores");
     });
 
+    run("download screens: Add a launcher picks an installed emulator, or installs one for it", [] {
+        std::string root = makeRoot("download-pick-emulator");
+        auto http = std::make_unique<ServingHttp>();
+        const std::string content = duckZip("download-pick-emulator-server");
+        serveDuckStation(*http, content);
+        writeFile(root + "/emulators/MAME/mame.exe", "program");
+        writeInstalled(root, "emulator-mame", "MAME", "0.280");
+        Fixture f(root, std::move(http));
+        f.model->setScreen("emulator-new", {});
+        check(!f.model->unsaved(f.model->screen()), "a fresh Add a launcher has nothing to lose");
+        checkEqual(f.model->get("emulator:newEmulatorText"), "Not chosen yet", "no emulator yet");
+        checkEqual(f.model->get("emulator:newCoreText"), "N/A", "no core for it");
+        checkEqual(f.model->get("emulator:needsCore"), "no", "so Core can't be chosen");
+
+        // The picker, as the Emulator row opens it
+        Forms::Params picker = { { "pickFor", "emulator:newEmulator" }, { "pickValue", "" } };
+        f.model->setScreen("download-emulators", picker);
+        check(f.waitForJob(), "checked");
+        checkEqual(f.model->get("download:picking"), "yes", "a picker");
+        const Forms::Row* mame = f.row("download:emulators", "emulator-mame");
+        check(mame && mame->pick == "emulator-mame", "an installed emulator is picked");
+        const Forms::Row* duck = f.row("download:emulators", "emulator-duckstation");
+        check(duck && duck->pick.empty() && duck->params.count("forLauncher") && duck->params.at("forLauncher") == "yes",
+              "one not installed opens to be installed, for this launcher");
+        std::string error;
+        auto form = Forms::parse(Forms::builtinForm("download-emulators"), error);
+        const Forms::Field* custom = form ? Forms::findField(*form, "download:customEmulator") : nullptr;
+        const Forms::Field* list = form ? Forms::findField(*form, "download:emulators") : nullptr;
+        check(custom && custom->type == Forms::FieldType::File && custom->picks && custom->label == "Add Custom Emulator"
+              && custom->pattern.empty() && list && custom < list, "Add Custom Emulator first, a file of any kind as Program was");
+        check(custom && Forms::isVisible(*custom, *f.model), "shown on the picker");
+        checkEqual(f.model->get("download:showsCoresLink"), "no", "no RetroArch cores link on the picker");
+        checkEqual(f.model->get("download:justInstalled"), "", "nothing installed from it yet");
+
+        // DuckStation installed from it: no launcher of its own, but recorded as installed
+        Forms::Params forLauncher = { { "id", "emulator-duckstation" }, { "forLauncher", "yes" } };
+        f.model->setScreen("download-emulator", forLauncher);
+        checkEqual(f.model->get("download:launcher"), "None: the launcher you're adding runs it", "the Launcher row says so");
+        check(f.model->runAction("download.install").ok, "Install starts");
+        check(f.waitForJob(), "installed");
+        checkEqual(f.model->get("download:message"), "DuckStation is installed in emulators\\DuckStation.", "no launcher named");
+        check(!fs::exists(root + "/launchers.windows/DuckStation.conf"), "no launcher made");
+        checkEqual(f.model->get("download:installed"), "0.1.12083", "the version is recorded");
+        Downloads::Manifest manifest;
+        check(Downloads::readManifest(Downloads::Service::downloadsFolder(root) + "/installed/emulator-duckstation.json", manifest, error)
+              && manifest.version == "0.1.12083" && manifest.launcherName.empty(), "its manifest, without a launcher: " + error);
+
+        // Back on the picker it's pickable, and marked
+        f.model->leaving(f.model->screen());
+        f.model->setScreen("download-emulators", picker);
+        duck = f.row("download:emulators", "emulator-duckstation");
+        check(duck && duck->pick == "emulator-duckstation", "now picked");
+        checkEqual(f.model->get("download:justInstalled"), "emulator-duckstation", "and marked as the one just installed");
+
+        // Apply: the launcher gets its program and arguments
+        f.model->leaving(f.model->screen());
+        f.model->setScreen("emulator-new", {});
+        checkEqual(f.model->get("download:justInstalled"), "", "forgotten once back");
+        check(!f.model->unsaved(f.model->screen()), "coming back with nothing chosen is not a change");
+        f.model->set("emulator:newEmulator", "emulator-duckstation");
+        checkEqual(f.model->get("emulator:newEmulatorText"), "DuckStation", "the Emulator row names it");
+        checkEqual(f.model->get("emulator:newEmulator"), "emulator-duckstation", "what the picker marks next time");
+        check(contains(f.model->get("emulator:newExecutable"), "DuckStation") && contains(f.model->get("emulator:newExecutable"), "duckstation-qt"),
+              "its program: " + f.model->get("emulator:newExecutable"));
+        checkEqual(f.model->get("emulator:newPreset"), "custom", "its own arguments");
+        checkEqual(f.model->get("emulator:newArguments"), "-batch -fullscreen -- \"%ITEM_FILEPATH%\"", "as its download's launcher has them");
+        checkEqual(f.model->get("emulator:newCoreText"), "N/A", "no core");
+        check(f.model->unsaved(f.model->screen()), "a pick is a change");
+        checkEqual(f.model->actionProblem("emulator.create"), "Give the launcher a name.", "a name first");
+        f.model->set("emulator:newName", "PlayStation");
+        checkEqual(f.model->actionProblem("emulator.create"), "", "Create can run");
+        f.model->set("emulator:newEmulator", "emulator-mame");
+        checkEqual(f.model->get("emulator:newPreset"), "mame", "MAME's preset");
+        check(f.model->runAction("emulator.create").ok, "created");
+        std::string text = readFile(root + "/launchers.windows/PlayStation.conf");
+        check(contains(text, "%RETROFE_PATH%\\emulators\\MAME\\mame.exe") && contains(text, "-rompath"), "its file: " + text);
+
+        // Outside the picker, as from Add a system: rows open, and installs make their launcher
+        f.model->setScreen("download-emulators", {});
+        mame = f.row("download:emulators", "emulator-mame");
+        check(mame && mame->pick.empty() && !mame->params.count("forLauncher"), "not a picker: rows open as before");
+        check(custom && !Forms::isVisible(*custom, *f.model), "no Add Custom Emulator");
+    });
+
+    run("download screens: an install that finishes after its picker was left marks nothing in a later one", [] {
+        std::string root = makeRoot("download-pick-late");
+        auto http = std::make_unique<GatedHttp>();
+        GatedHttp* gate = http.get();
+        serveDuckStation(*http, duckZip("download-pick-late-server"));
+        Fixture f(root, std::move(http));
+        f.model->setScreen("emulator-new", {});
+        Forms::Params picker = { { "pickFor", "emulator:newEmulator" }, { "pickValue", "" } };
+        f.model->setScreen("download-emulators", picker);
+        check(f.waitForJob(), "checked");
+        f.model->setScreen("download-emulator", { { "id", "emulator-duckstation" }, { "forLauncher", "yes" } });
+        check(f.model->runAction("download.install").ok, "Install starts, from Add a launcher's picker");
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!gate->entered && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        check(gate->entered, "downloading");
+
+        // Back on Add a launcher (that picker is over), then Edit launcher's picker, while it still runs
+        f.model->setScreen("emulator-new", {});
+        f.model->setScreen("download-emulators", { { "pickFor", "emulator:editEmulator" }, { "pickValue", "" } });
+        gate->release = true;
+        check(f.waitForJob(), "installed meanwhile");
+        const Forms::Row* duck = f.row("download:emulators", "emulator-duckstation");
+        check(duck && duck->pick == "emulator-duckstation", "installed: it can be picked here");
+        checkEqual(f.model->get("download:justInstalled"), "", "but it isn't marked: it was installed for another picker");
+    });
+
+    run("download screens: Add Custom Emulator and Add Custom Core browse from the current program's or core's folder", [] {
+        std::string root = makeRoot("download-pick-folder");
+        writeFile(root + "/emulators/RetroArch/retroarch.exe", "program");
+        writeInstalled(root, "emulator-retroarch", "RetroArch", "1.22.2");
+        Fixture f(root, std::make_unique<ServingHttp>());
+        // A downloaded emulator is picked: the list marks it, and the browser starts in its folder
+        f.model->setScreen("download-emulators", { { "pickFor", "emulator:newEmulator" }, { "pickValue", "emulator-retroarch" } });
+        checkEqual(f.model->get("download:customEmulator"), "", "it's one of the list's: no file of one's own");
+        check(f.model->get("download:customEmulatorFolder").rfind(Utils::combinePath(root, "emulators", "RetroArch"), 0) == 0,
+              "its folder: " + f.model->get("download:customEmulatorFolder"));
+        // A program of one's own: the field shows it, and browses from where it is
+        const std::string own = Utils::combinePath(root, "mine", "mesen", "Mesen.exe");
+        f.model->setScreen("download-emulators", { { "pickFor", "emulator:newEmulator" }, { "pickValue", own } });
+        checkEqual(f.model->get("download:customEmulator"), own, "the field has it, to type over");
+        checkEqual(f.model->get("download:customEmulatorFolder"), Utils::combinePath(root, "mine", "mesen"), "and browses from its folder");
+        f.model->setScreen("download-emulators", { { "pickFor", "emulator:newEmulator" }, { "pickValue", "" } });
+        checkEqual(f.model->get("download:customEmulatorFolder"), "", "nothing chosen: the browser's places");
+        // A core as a launcher file writes it
+        f.model->setScreen("download-cores", { { "pickFor", "emulator:editCore" },
+                                               { "pickValue", "%RETROFE_PATH%/emulators/RetroArch/cores/fceumm_libretro.dll" } });
+        check(contains(f.model->get("download:customCoreFolder"), "cores") && f.model->get("download:customCoreFolder").rfind(root, 0) == 0,
+              "the core's folder, %RETROFE_PATH% written out: " + f.model->get("download:customCoreFolder"));
+        checkEqual(f.model->get("download:customCore"), "", "a core in RetroFE's cores folder is the list's");
+        std::string error;
+        auto emulators = Forms::parse(Forms::builtinForm("download-emulators"), error);
+        auto cores = Forms::parse(Forms::builtinForm("download-cores"), error);
+        const Forms::Field* customEmulator = emulators ? Forms::findField(*emulators, "download:customEmulator") : nullptr;
+        const Forms::Field* customCore = cores ? Forms::findField(*cores, "download:customCore") : nullptr;
+        check(customEmulator && customEmulator->start == "download:customEmulatorFolder"
+              && customCore && customCore->start == "download:customCoreFolder", "the fields browse from there");
+    });
+
+    run("download screens: Add a launcher's Core picks RetroArch's cores", [] {
+        std::string root = makeRoot("download-pick-core");
+        writeFile(root + "/emulators/RetroArch/retroarch.exe", "program");
+        writeFile(root + "/emulators/RetroArch/info/genesis_plus_gx_libretro.info", "corename = \"Genesis Plus GX\"\nsystemname = \"Sega\"\n");
+        Downloads::InstalledFile program;
+        program.path = "RetroArch/retroarch.exe";
+        program.size = 7;
+        program.sha256 = sha256Of("program");
+        writeInstalled(root, "emulator-retroarch", "RetroArch", "1.22.2", { program });
+        std::string zip = makeRoot("download-pick-core-server") + "/core.zip";
+        check(makeZip(zip, { { "genesis_plus_gx_libretro.dll", "hello" } }), "core zip");
+        auto http = std::make_unique<ServingHttp>();
+        http->documents[Downloads::coreIndexUrl] = "2026-10-28 3610a686 genesis_plus_gx_libretro.dll.zip\n2026-10-28 00000001 fceumm_libretro.dll.zip\n";
+        http->files[Downloads::coreUrl("genesis_plus_gx")] = readFile(zip);
+        Fixture f(root, std::move(http));
+        f.model->setScreen("emulator-new", {});
+        f.model->set("emulator:newName", "Mega Drive");
+        f.model->set("emulator:newEmulator", "emulator-retroarch");
+        checkEqual(f.model->get("emulator:newEmulatorText"), "RetroArch", "RetroArch chosen");
+        checkEqual(f.model->get("emulator:newPreset"), "retroarch", "with the RetroArch preset");
+        checkEqual(f.model->get("emulator:needsCore"), "yes", "so a core can be chosen");
+        checkEqual(f.model->get("emulator:newCoreText"), "Not chosen yet", "none yet");
+        checkEqual(f.model->actionProblem("emulator.create"), "Choose RetroArch's core file.", "Create waits for the core");
+
+        // The cores picker: the core installed from it makes no launcher
+        Forms::Params picker = { { "pickFor", "emulator:newCore" }, { "pickValue", "" } };
+        f.model->setScreen("download-cores", picker);
+        check(f.waitForJob(), "the core list was read");
+        const Forms::Row* genesis = f.row("download:cores", "genesis_plus_gx");
+        check(genesis && genesis->pick.empty() && genesis->params.count("forLauncher"), "not installed: it opens, for this launcher");
+        f.model->setScreen("download-core", { { "core", "genesis_plus_gx" }, { "forLauncher", "yes" } });
+        checkEqual(f.model->get("download:launcher"), "None: the launcher you're adding runs it", "the Launcher row says so");
+        check(f.model->runAction("download.install").ok && f.waitForJob(), "installed");
+        checkEqual(f.model->get("download:message"), "Genesis Plus GX is installed.", "no launcher named");
+        check(!fs::exists(root + "/launchers.windows/RetroArch Genesis Plus GX.conf"), "no core launcher written");
+        checkEqual(f.model->get("download:installed"), "2026-10-28", "recorded as installed");
+        f.model->leaving(f.model->screen());
+        f.model->setScreen("download-cores", picker);
+        const std::string path = Utils::combinePath(root, "emulators", "RetroArch", "cores", "genesis_plus_gx_libretro.dll");
+        genesis = f.row("download:cores", "genesis_plus_gx");
+        check(genesis && genesis->pick == path, "installed: picked as its file, as Core holds it");
+        checkEqual(f.model->get("download:justInstalled"), path, "and marked");
+        const Forms::Row* fceumm = f.row("download:cores", "fceumm");
+        check(fceumm && fceumm->pick.empty(), "the other isn't installed");
+
+        f.model->leaving(f.model->screen());
+        f.model->setScreen("emulator-new", {});
+        f.model->set("emulator:newCore", path);
+        checkEqual(f.model->get("emulator:newCoreText"), "genesis_plus_gx_libretro.dll", "the Core row names it");
+        checkEqual(f.model->actionProblem("emulator.create"), "", "Name, Emulator and Core: Create can run");
+
+        // Another RetroArch keeps the core; another emulator drops it
+        f.model->set("emulator:newEmulator", root + "/emulators/RetroArch/retroarch.exe");
+        checkEqual(f.model->get("emulator:newCore"), path, "the same RetroArch, as a file: nothing changes");
+        f.model->set("emulator:newEmulator", root + "/elsewhere/retroarch.exe");
+        checkEqual(f.model->get("emulator:newEmulatorText"), "retroarch.exe", "a RetroArch of one's own");
+        checkEqual(f.model->get("emulator:newCore"), path, "another RetroArch: the core stays");
+        f.model->set("emulator:newEmulator", "emulator-flycast");
+        checkEqual(f.model->get("emulator:newCore"), "", "the core went with RetroArch");
+        checkEqual(f.model->get("emulator:newCoreText"), "N/A", "N/A for Flycast");
+        checkEqual(f.model->get("emulator:newPreset"), "file", "Flycast's arguments are the game's file");
+        f.model->set("emulator:newEmulator", "emulator-retroarch");
+        f.model->set("emulator:newCore", path);
+        check(f.model->runAction("emulator.create").ok, "created");
+        std::string text = readFile(root + "/launchers.windows/Mega Drive.conf");
+        check(contains(text, "-L \"%RETROFE_PATH%\\emulators\\RetroArch\\cores\\genesis_plus_gx_libretro.dll\""), "its file: " + text);
+
+        // RetroArch isn't installed here: its row opens for this launcher, and a core file can be chosen
+        std::string bare = makeRoot("download-pick-core-none");
+        Fixture g(bare, std::make_unique<ServingHttp>());
+        g.model->setScreen("download-cores", picker);
+        check(g.waitForJob(), "nothing to read");
+        const Forms::Row* link = g.row("download:retroArchLink", "emulator-retroarch");
+        check(link && link->params.count("forLauncher"), "RetroArch opens for this launcher");
+        std::string error;
+        auto form = Forms::parse(Forms::builtinForm("download-cores"), error);
+        const Forms::Field* custom = form ? Forms::findField(*form, "download:customCore") : nullptr;
+        check(custom && custom->picks && custom->pattern == "*.dll;*.so;*.dylib" && Forms::isVisible(*custom, *g.model),
+              "Add Custom Core: a core file, as the Core row chose it before");
+        g.model->setScreen("download-emulator", { { "id", "emulator-retroarch" }, { "forLauncher", "yes" } });
+        checkEqual(g.model->get("download:showsCores"), "no", "no Cores link from the picker");
+    });
+
     run("download screens: Add a launcher and Add a system open Download an emulator", [] {
         std::string error;
         auto launcher = Forms::parse(Forms::builtinForm("emulator-new"), error);
-        check(launcher && !launcher->fields.empty() && launcher->fields[0].type == Forms::FieldType::Link
-              && launcher->fields[0].open == "download-emulators" && launcher->fields[0].label == "Download an emulator"
-              && contains(launcher->fields[0].help, "makes the launcher"), "Add a launcher's first row");
+        const Forms::Field* name = launcher ? Forms::findField(*launcher, "emulator:newName") : nullptr;
+        const Forms::Field* emulator = launcher ? Forms::findField(*launcher, "download-emulators") : nullptr;
+        const Forms::Field* core = launcher ? Forms::findField(*launcher, "download-cores") : nullptr;
+        check(name && emulator && emulator == name + 1 && emulator->type == Forms::FieldType::Link && emulator->label == "Emulator"
+              && emulator->pickFor == "emulator:newEmulator" && emulator->status == "emulator:newEmulatorText",
+              "Add a launcher: Emulator below Name picks from Download an emulator");
+        check(core && core == emulator + 1 && core->label == "Core" && core->pickFor == "emulator:newCore"
+              && core->enabledWhen == "emulator:needsCore", "then Core, from the RetroArch cores, only for RetroArch");
+        check(launcher && std::none_of(launcher->fields.begin(), launcher->fields.end(), [](const Forms::Field& field) {
+                  return field.label == "Download an emulator" || field.label == "Program"; }), "no Download an emulator or Program row");
+        auto edit = Forms::parse(Forms::builtinForm("emulator-edit"), error);
+        const Forms::Field* editEmulator = edit ? Forms::findField(*edit, "download-emulators") : nullptr;
+        const Forms::Field* editCore = edit ? Forms::findField(*edit, "download-cores") : nullptr;
+        check(editEmulator && editEmulator->pickFor == "emulator:editEmulator" && editCore && editCore->pickFor == "emulator:editCore"
+              && editCore->enabledWhen == "emulator:editNeedsCore", "Edit launcher has the same rows");
         auto system = Forms::parse(Forms::builtinForm("system-add"), error);
         const Forms::Field* choice = system ? Forms::findField(*system, "system:addLauncher") : nullptr;
         const Forms::Field* link = system ? Forms::findField(*system, "download-emulators") : nullptr;

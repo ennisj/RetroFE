@@ -114,6 +114,10 @@ namespace Themes
         std::string prefix() const override { return "theme"; }
         void refresh() override;
         void enter(const Manager::Screen& screen) override;
+        // New theme with a name or orientation other than it started with
+        std::string leaving(const Manager::Screen& screen) override;
+        bool unsaved(const Manager::Screen& screen) override;
+        void discard(const Manager::Screen& screen) override;
         std::string get(const std::string& key, const Manager::Screen& screen) override;
         void set(const std::string& key, const std::string& value, const Manager::Screen& screen) override;
         Forms::Rows rows(const std::string& key, size_t limit, const Manager::Screen& screen) override;
@@ -136,6 +140,8 @@ namespace Themes
         std::vector<ThemeFacts> themes_;
         std::string newName_;
         std::string newOrientation_ = "landscape";
+        std::string suggestedName_;   // what New theme's Name started with ("Theme 2"), and its orientation
+        std::string startOrientation_ = "landscape";
     };
 
     // The provider RetroFE registers (Manager/Themes/app/ThemesApp.cpp): the

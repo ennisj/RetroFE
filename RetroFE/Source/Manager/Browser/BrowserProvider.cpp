@@ -374,6 +374,10 @@ std::string BrowserProvider::get(const std::string& key, const Manager::Screen& 
     const bool atPlaces = screen.param("dir").empty();
     const bool listed = !atPlaces && listing_.ok;
     if (key == "title") {
+        if (!atPlaces) {
+            std::string name = fs::path(screen.param("dir")).filename().string();
+            if (!name.empty()) return name;
+        }
         return folderKind ? "Choose a folder" : "Choose a file";
     }
     if (key == "for") {

@@ -124,6 +124,25 @@ void ManagerModel::setScreen(const std::string& form, const Forms::Params& param
     }
 }
 
+std::string ManagerModel::boundTitle(const Forms::Form& form, const Manager::Screen& screen)
+{
+    if (form.titleBind.empty()) {
+        return "";
+    }
+    // Providers read a binding for the screen they're given; this one isn't entered
+    Manager::Screen current = screen_;
+    screen_ = screen;
+    std::string title = get(form.titleBind);
+    screen_ = current;
+    return title;
+}
+
+std::string ManagerModel::titleOf(const Forms::Form& form, const Manager::Screen& screen)
+{
+    std::string title = boundTitle(form, screen);
+    return title.empty() ? form.title : title;
+}
+
 bool ManagerModel::addProvider(std::unique_ptr<Manager::Provider> provider)
 {
     if (!provider) {
@@ -155,6 +174,19 @@ std::string ManagerModel::leaving(const Manager::Screen& screen)
     return "";
 }
 
+bool ManagerModel::unsaved(const Manager::Screen& screen)
+{
+    if (screen.form == "settings" && !pendingSettings_.empty()) {
+        return true;
+    }
+    for (auto& [prefix, provider] : providers_) {
+        if (provider->unsaved(screen)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void ManagerModel::discard(const Manager::Screen& screen)
 {
     if (screen.form == "settings") {
@@ -171,6 +203,23 @@ void ManagerModel::update(float dt)
     for (auto& [prefix, provider] : providers_) {
         provider->update(dt);
     }
+}
+
+std::string ManagerModel::doneMessage(const Manager::Screen& screen) const
+{
+    for (const auto& entry : providers_) {
+        std::string message = entry.second->doneMessage(screen);
+        if (!message.empty()) return message;
+    }
+    return "";
+}
+
+bool ManagerModel::backgroundWork() const
+{
+    for (const auto& entry : providers_) {
+        if (entry.second->backgroundWork()) return true;
+    }
+    return false;
 }
 
 unsigned ManagerModel::generation()

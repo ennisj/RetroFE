@@ -122,8 +122,9 @@ public:
     void render();
 
     // True once after changes were saved that RetroFE has to reload to show:
-    // straight away for Result::reload, after the manager closes for
-    // Services::requestReload.
+    // straight away for Result::reload; for Services::requestReload and library
+    // changes, once nothing holds the automatic reload (Manager::ReloadHold) or
+    // the manager closes.
     bool takeReloadRequest();
 
     // Kiosk mode: the Settings key does nothing, and an open screen closes
@@ -140,8 +141,7 @@ public:
     void returnFromLaunch(const LaunchRequest& request, const std::string& problem);
 
     // Once RetroFE is back up after a reload an action asked for with
-    // Result::open ("Apply changes now"): opens Manage on that screen with
-    // the action's message. False (nothing opened) otherwise.
+    // Restore Manage after a reload, with its message. False if none is waiting.
     bool reopenAfterReload();
 
     // The page RetroFE draws collections with ("layout", or a randomLayout one
@@ -178,8 +178,24 @@ private:
     // (Provider::leaving, LeaveWarning)
     bool mayLeave(bool everything, Manager::Leave how);
     bool requestBack();
+    // Back as many times as it takes to show the screen at depth index (0 the
+    // first), as a click on its crumb asks; a leave warning stops it there
+    void backTo(size_t index);
+    // Whether leaving would warn (mayLeave's question, asked without its side effects)
+    bool unsaved(bool everything);
+    // The current screen was opened to pick a value for the one under it (Forms::Picker)
+    bool picking() const;
+    // The row a picker marks first: what its form's marked= binding says
+    // (e.g. the emulator just installed from it), else "" for the field's value
+    std::string pickerMark(const Forms::Form* shown);
+    // What the back button reads on the current screen (Forms::backLabel)
+    std::string backLabel();
+    // The titles of the screens under the current one, oldest first
+    std::vector<std::string> crumbs();
     bool requestClose(Manager::Leave how = Manager::Leave::Close);
 
+    // After a reload, drops restored screens whose launcher, game or system is gone; true when it did
+    bool dropMissingRecords();
     void handleResult(const Forms::Model::Result& result);
     Manager::PendingChanges pendingChanges() const;
     // The file browser (Manager/Browser): opened by Select on a folder or file
@@ -237,6 +253,22 @@ private:
     inline static Manager::LaunchQueue launches_;
     std::optional<std::pair<LaunchRequest, std::string>> launchReturn_;
     Manager::LaunchReturnWait launchReturnWait_;
+    // Screens restored after a reload, checked against the library once it's read again
+    bool checkRestored_ = false;
+    std::string restoredMessage_;
+    Forms::StatusKind restoredKind_ = Forms::StatusKind::Success;
+    Manager::Refocus refocus_;   // the restored screen's focus, applied again once the library is read
+    // Opening Manage after a reload: the providers were refreshed already, before their view was restored
+    bool refreshed_ = false;
+    // The last input of any kind (SDL ticks), for the quiet period before an automatic reload
+    Uint32 lastInput_ = 0;
+    bool reloadHeld_ = false;   // something holds the automatic reload (Manager::ReloadHold::held)
+    // Every input counts for the quiet period; a press also clears an error and keeps the focus the user chose
+    void noteInput(const SDL_Event& e);
+    void notePress();
+    // After a reload: the screens under the current one say what they're called now (a game renamed by the save)
+    void refreshTitles();
+    void finishRestore();
     void finishLaunchReturn(const LaunchRequest& request, const std::string& problem);
     void cancelLaunchReturn();
     inline static Manager::AfterReload afterReload_;   // likewise: where to go once it's back

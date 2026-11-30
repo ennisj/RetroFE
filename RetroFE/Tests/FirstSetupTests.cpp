@@ -515,10 +515,13 @@ static Test::Suite firstSetup("first setup", [] {
             checkEqual(s->model.get("system:importArtworkFound"), "yes", system.name + ": artwork found");
             checkEqual(s->model.get("system:importMetadataFound"), "no", system.name + ": metadata toggle hidden without metadata");
             checkEqual(s->model.get("system:importMessage"), count + " games found", system.name + ": found");
+            const Manager::Screen addGames{ "system-add-games", { { "id", system.name } } };
+            checkEqual(s->model.doneMessage(addGames), "", system.name + ": finding games isn't a change to show after a reload");
             check(s->model.runAction("system.copyGames").ok, system.name + ": Copy starts");
             s->waitForImport();
             check(contains(s->model.get("system:importMessage"), "Copied " + count + " games into"),
                   system.name + ": copied: " + s->model.get("system:importMessage"));
+            checkEqual(s->model.doneMessage(addGames), s->model.get("system:importMessage"), system.name + ": shown after the reload the copy causes");
             check(s->gameCount(system.name) == system.games,
                   system.name + ": the library has them: " + std::to_string(s->gameCount(system.name)));
             check(s->model.runAction("system.copyGames").ok, system.name + ": a second Copy starts");

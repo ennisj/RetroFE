@@ -82,12 +82,25 @@ namespace
             field.visibleWhen = attribute(node, "visibleWhen");
             field.defaultValue = attribute(node, "default");
             field.options = attribute(node, "options");
+            field.autoFocus = attribute(node, "autofocus") != "no";
             field.picker = field.type == Forms::FieldType::Choice && Forms::isTruthy(attribute(node, "picker"));
             field.filterName = attribute(node, "filter");
             field.pattern = attribute(node, "pattern");
             field.empty = attribute(node, "empty");
             field.open = attribute(node, "open");
             field.param = attribute(node, "param");
+            field.pickFor = field.type == Forms::FieldType::Link ? attribute(node, "pickFor") : "";
+            field.picks = field.type == Forms::FieldType::File && Forms::isTruthy(attribute(node, "pick"));
+            std::string headings = attribute(node, "columns");
+            if (!headings.empty()) {
+                size_t start = 0;
+                do {
+                    size_t end = headings.find('|', start);
+                    field.columns.push_back(headings.substr(start, end - start));
+                    if (end == std::string::npos) break;
+                    start = end + 1;
+                } while (true);
+            }
             field.start = attribute(node, "start");
             field.matching = attribute(node, "matching");
             field.letterJump = field.type == Forms::FieldType::Results && attribute(node, "jump") == "letter";
@@ -257,6 +270,75 @@ std::vector<const Field*> pinnedActions(const Form& form)
     return pinned;
 }
 
+bool Picker::mark(const std::string& pick)
+{
+    if (!active() || pick.empty()) {
+        return false;
+    }
+    marked_ = pick;
+    return true;
+}
+
+std::string Picker::applyProblem(const std::vector<std::string>& shown) const
+{
+    if (marked_.empty() || std::find(shown.begin(), shown.end(), marked_) == shown.end()) {
+        return "Choose one first.";
+    }
+    return marked_ == current_ ? "That's the one chosen now." : "";
+}
+
+Model::Result Picker::apply() const
+{
+    Model::Result result;
+    result.ok = true;
+    result.pickFor = pickFor_;
+    result.pick = marked_;
+    return result;
+}
+
+std::optional<Model::Result> Picker::typed(const Field& field, const std::string& text) const
+{
+    const std::string path = Utils::trimEnds(text);
+    if (!active() || !field.picks || field.type != FieldType::File || path.empty()) {
+        return std::nullopt;
+    }
+    Model::Result result = apply();
+    result.pick = path;
+    return result;
+}
+
+std::string backLabel(const std::string& formBack, bool drops, bool closes)
+{
+    if (!formBack.empty()) {
+        return formBack;
+    }
+    return drops ? "Cancel" : closes ? "Close" : "Back";
+}
+
+CrumbFit fitCrumbs(const std::vector<float>& crumbs, float title, float separator, float ellipsis, float width)
+{
+    CrumbFit fit;
+    width = std::max(0.0f, width);
+    float path = title;
+    for (float crumb : crumbs) {
+        path += crumb + separator;
+    }
+    while (fit.first < crumbs.size() && path > width) {
+        path -= crumbs[fit.first++] + separator;
+        if (!fit.ellipsis) {
+            fit.ellipsis = true;
+            path += ellipsis + separator;
+        }
+    }
+    if (path > width) {
+        // Not even "... > " fits beside the title: the title alone
+        fit.ellipsis = false;
+        path = title;
+    }
+    fit.title = std::max(0.0f, std::min(title, width - (path - title)));
+    return fit;
+}
+
 std::string title(const Form& form, Model& model)
 {
     if (!form.titleBind.empty()) {
@@ -392,7 +474,9 @@ std::unique_ptr<Form> parse(const std::string& xml, std::string& error)
     form->id = attribute(root, "id");
     form->title = attribute(root, "title");
     form->titleBind = attribute(root, "bind");
+    form->back = attribute(root, "back");
     form->focus = attribute(root, "focus");
+    form->marked = attribute(root, "marked");
     parseFields(root, form->fields, form->id);
     return form;
 }
@@ -551,6 +635,20 @@ std::vector<std::string> wrapText(const std::string& text, float width, const st
         paragraphStart = paragraphEnd + 1;
     }
     return lines;
+}
+
+std::vector<float> columnWidths(float label, const std::vector<float>& values, float width, float gap)
+{
+    width = std::max(0.0f, width);
+    gap = std::max(0.0f, gap);
+    const float available = std::max(0.0f, width - gap * values.size());
+    float remaining = std::max(0.0f, available - std::min(available, width * 0.4f));
+    float sum = 0.0f;
+    for (float value : values) sum += std::max(0.0f, value);
+    float scale = sum > remaining && sum > 0.0f ? remaining / sum : 1.0f;
+    std::vector<float> result{std::max(std::min(available, width * 0.4f), std::min(label, available - sum * scale))};
+    for (float value : values) result.push_back(std::max(0.0f, value) * scale);
+    return result;
 }
 
 RowSplit splitRow(float labelNeeds, float detailNeeds, float width, float gap, float maxDetailShare)
@@ -768,6 +866,31 @@ int barTarget(const std::vector<bool>& ready)
     }
     int first = firstFocusable(ready);
     return first >= 0 ? first : 0;
+}
+
+int barJumpTarget(const std::vector<BarButtonState>& bar)
+{
+    for (size_t i = 0; i < bar.size(); i++) {
+        if (bar[i].apply) return static_cast<int>(i);
+    }
+    // Not the back button unless it's alone, so the jump lands where it did before it was there
+    const bool onlyBack = std::none_of(bar.begin(), bar.end(), [](const BarButtonState& b) { return b.focusable && !b.back; })
+        && std::any_of(bar.begin(), bar.end(), [](const BarButtonState& b) { return b.back; });
+    std::vector<int> candidates;
+    std::vector<bool> ready;
+    for (size_t i = 0; i < bar.size(); i++) {
+        if (bar[i].focusable && (onlyBack || !bar[i].back)) {
+            candidates.push_back(static_cast<int>(i));
+            ready.push_back(bar[i].ready);
+        }
+    }
+    int target = barTarget(ready);
+    return target < 0 ? -1 : candidates[static_cast<size_t>(target)];
+}
+
+bool jumpHintReady(const Field& button, bool edited, bool ready, bool pickerApply)
+{
+    return pickerApply ? ready : primaryHint(button, edited, ready);
 }
 
 int hitTest(const std::vector<HitRect>& rectangles, float x, float y)

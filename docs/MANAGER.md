@@ -22,7 +22,7 @@ as before. Kiosk mode always skips Home.
 Home keeps that order, but starts on **Browse** once there's something to
 browse (any collection), and on **Manage** on a bare install, where Manage
 opens anyway to add the first system. That holds after every reload too
-(closing Manage after a change, Settings' Save).
+(a saved change, closing Manage with changes waiting, Settings' Save).
 
 F10 opens Settings from anywhere, switches to it from another screen, and
 closes it again; change the key with `manager` in `controls.conf` (the first
@@ -54,10 +54,11 @@ The screens use the same words throughout: **Save** writes what you changed;
 **Undo changes** drops edits not saved yet; **Put back the original** restores
 what a file was before Manage first changed it (from `manage/backups`); **Put
 back the default** returns a setting to RetroFE's built-in default. Where a
-screen writes is a **Saved in** row with the file or folder. Changes RetroFE
-has to load show "after it reloads, when you close Manage".
+screen writes is a **Saved in** row with the file or folder. A change RetroFE
+has to load says "RetroFE reloads to show it": RetroFE reloads by itself a
+moment after the save (see below) and Manage comes back where you were.
 
-**Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel scrolls three rows per notch (or scrolls the open dropdown); focus follows only when it would leave view. The form’s pinned Back button, the side Back button, or the Back hint returns. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks. On-screen keyboard keys can be clicked or tapped; clicking or tapping outside the keyboard finishes typing.
+**Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel scrolls three rows per notch (or scrolls the open dropdown); focus follows only when it would leave view. The back button at the right end of the bar, the mouse's side button, or the Back hint returns; a click on an earlier screen in the title row's path goes back to it. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks. On-screen keyboard keys can be clicked or tapped; clicking or tapping outside the keyboard finishes typing.
 
 **Settings** starts with **Controls** (see [Controls](#controls)), then
 Display (Fullscreen; **Monitor**, which sets `screenNum0` with a numbered display
@@ -139,15 +140,24 @@ Systems, Videos, Launchers and Themes.
   **Add your first system**. Creating the launcher from the hub returns there
   and focuses the first system link. The launcher link disappears once any global, collection
   or local launcher exists. The welcome and system link disappear once a system exists.
-- Changes Manage saves show after RetroFE reloads, when you close Manage.
-  Every screen says how many are waiting at the right of its title ("2
-  changes apply when you close Manage"): each different thing saved counts
-  once (saving the same screen twice, or adding then deleting the same
-  system, is one change), plus a theme to switch
-  to. Unsaved edits don't count.
-- While changes are waiting, **Apply changes now** at the top of Manage
-  reloads RetroFE straight away and opens Manage again ("Applied 2
-  changes.").
+- Saved changes that need a reload are applied automatically. Manage returns
+  to the same screens, breadcrumb trail, searches and filters, and focus (a
+  game's or launcher's row too, once the library is read again; not if you
+  pressed something meanwhile), with what the save said ("Created the launcher
+  NES.", as the success or note it was), what the screen finished ("Copied 12
+  games..."), or "Applied 2 changes.". Screen titles in the trail are read again
+  (a game renamed by the save).
+- The reload comes once nothing has been pressed, moved, clicked or typed for
+  1.5 seconds, so several quick changes (moving a menu entry five places) give
+  one reload. It waits while anything would be lost or cut short: unsaved edits
+  on any screen in the trail (a started Add a system, Add a launcher, New menu,
+  New theme or Rename launcher, a file chosen for a media slot, a playlist name
+  typed, a folder chosen on Add games and not yet copied), text being typed, a
+  download, copy, key capture or library read, the theme or layout editor, an
+  error message (until the next press or another screen), an open dropdown or a
+  confirmation waiting for its second press. Then the title shows "2 changes
+  waiting", and the reload follows by itself once that's over; closing Manage
+  applies them too.
 
 After an action, focus stays where it was. When the button you pressed goes
 away (Hide this game, Install, Undo changes), it moves to the nearest other
@@ -245,8 +255,8 @@ The game's screen also has:
   takes them out of the list. Launcher, Playlists, Saves and Start need the
   game listed.
 
-Every change keeps the original in `manage/backups/` first, and RetroFE shows
-it after it reloads, when you close Manage.
+Every change keeps the original in `manage/backups/` first, and RetroFE
+reloads to show it.
 
 #### Media folders
 
@@ -327,7 +337,7 @@ systems a merged collection shows, which theme page draws it) and links to:
 **New menu or merged collection** (on Menus, or a menu's Actions) makes
 `collections/<name>/` with `settings.conf`, `info.conf` and an empty
 `menu.txt`, or a `.sub` showing all of one system's games, and lists it in the
-menu you pick. Changes show in RetroFE once you leave Manage and it reloads.
+menu you pick. Changes show in RetroFE once it has reloaded, which it does by itself.
 Not here yet: changing several at once, playlists on menus, `cyclePlaylist`.
 
 Settings writes each value to the file RetroFE actually reads it from:
@@ -361,7 +371,7 @@ Up/Down and Select reach every field and button; Back returns to the system.
   whose metadata is in `appdata/retrofe`, both are looked in. The whole files
   are copied after the games and artwork, renamed for this system's metadata
   type (a suffix after the first dot is kept), and RetroFE imports them the
-  when Manage closes and RetroFE reloads, whether or not `metaLock` is on. If this install already has a different file
+  when RetroFE reloads after the copy, whether or not `metaLock` is on. If this install already has a different file
   for that type, yours is kept and the new one is skipped.
 - **Into** shows the games folder: `list.path` (the first folder if several),
   otherwise `<baseItemPath>/<system>`, otherwise `collections/<system>/roms`.
@@ -381,8 +391,10 @@ Up/Down and Select reach every field and button; Back returns to the system.
 - Copying runs in the background with progress and **Stop**. Stop, Back or
   closing Manage stops the job, removes its partial file and keeps completed
   files. The result stays on the screen. The Library rescans after copies,
-  including stopped jobs that finished some files; Browse updates when Manage
-  closes and RetroFE reloads. The hub hint disappears once games are found.
+  including stopped jobs that finished some files; RetroFE reloads by itself
+  afterwards, Browse shows the games, and Add games comes back with the result.
+  A folder chosen but not yet copied counts as unsaved, so it isn't lost to a
+  reload. The hub hint disappears once games are found.
 - **Use this folder instead** asks for confirmation, copies nothing and saves
   `list.path` through the settings editor. The old settings are backed up in
   `manage/backups`; paths inside the root use `%RETROFE_PATH%` so the install
@@ -465,7 +477,7 @@ launcher and carries the warning when there's none or it isn't installed):
 
 Settings, Launcher and Info each have a **Saved in** row naming the file they
 write. Every change keeps the original file in `manage/backups` first and
-takes effect when RetroFE reloads, after you close Manage.
+takes effect when RetroFE reloads, which it does by itself after the save.
 
 **Videos** is the same for **video collections**: systems whose files are
 videos, marked with `type = videos` in their `info.conf`. They're listed
@@ -513,18 +525,53 @@ missing) and how many systems and games use it, then the names systems or
 games ask for that no launcher defines: listed there when there are up to
 ten, else one **Used but not defined** link with their count (OneSauce asks
 for over a hundred) to a screen listing them. Each opens Add a launcher with
-the name filled in. **Add a launcher** asks for a name, the program, the
-arguments (the game's file, RetroArch with a core, MAME, or your own), the
-working folder and whether RetroFE restarts afterwards.
+the name filled in. **Add a launcher** asks for a name, the emulator, its
+core (RetroArch), the arguments (the game's file, RetroArch with a core,
+MAME, or your own), the working folder and whether RetroFE restarts
+afterwards:
+
+- **Emulator** reads "Not chosen yet" until one is chosen. Select opens
+  [Download an emulator](#downloading-emulators) as a picker: an installed
+  emulator is marked with Select and chosen with **Apply**; one that isn't
+  installed opens its screen to **Install** it first, and back on the list
+  it's marked, ready to Apply (only on the picker it was installed from: an
+  install that finishes after you left marks nothing in a later one).
+  Installing from here makes no launcher of its own (the one being added is
+  the launcher; the screen's Launcher row says so), though it's recorded as
+  installed like any other. **Add Custom Emulator**, at the top, opens the file
+  browser for a program you have already, in the current program's folder; the
+  file chosen is the emulator, and you're back on Add a launcher. A path typed
+  there (Right) is chosen the same way. Page Down goes to **Apply**, green when
+  it can run. Choosing fills the program and the arguments that fit it
+  (RetroArch's `-L <core>`, MAME's, a downloaded emulator's own, else the
+  game's file; a program file nothing is known about keeps the arguments
+  chosen), and the row shows the emulator's name or the file's. Choosing
+  another emulator drops a core that no longer applies.
+- **Core**, below it, reads "N/A" and can't be chosen unless the arguments
+  are RetroArch's; then "Not chosen yet" or the core's file. Select opens
+  **RetroArch cores** as a picker the same way: installed cores are picked,
+  others open to be installed first (no launcher of their own), and **Add
+  Custom Core** chooses a core file (`*.dll`, `*.so`, `*.dylib`), browsing
+  from the current core's folder.
+- **Create launcher** is greyed out, saying why, until there's a name, an
+  emulator and, for RetroArch, a core. Back warns that the launcher hasn't
+  been created only when something was changed from how the screen started:
+  going to the pickers and back with nothing chosen, or a switch turned on
+  and off again, isn't a change.
 
 A launcher's screen shows its program, arguments and working folder, with:
 
 - **Used by**: the systems and games that use it, each opening its screen.
-- **Edit**: change the program, the arguments (from the same presets, or your
-  own text), and for global launchers the working folder and whether RetroFE
-  restarts after it. The screen says who the change reaches, and that it
-  applies after RetroFE reloads, when you close Manage (RetroFE reads launcher
-  files when it loads). **Save** changes only those lines of the launcher's
+- **Edit**: change the emulator and core (the same **Emulator** and **Core**
+  rows and pickers as Add a launcher), the arguments (from the same presets,
+  or your own text), and for global launchers the working folder and whether RetroFE
+  restarts after it. Opening it reads the arguments back as their preset when
+  they are one (a RetroArch launcher's `-L "<core>" "%ITEM_FILEPATH%"`, as
+  downloads write it, shows its core); anything else is custom text, kept as
+  written. Choosing another emulator changes only the program unless it's
+  another kind (RetroArch to DuckStation): your arguments stay, and a RetroArch
+  launcher keeps its core. The screen says who the change reaches, and that
+  RetroFE reloads to read it (RetroFE reads launcher files when it loads). **Save** changes only those lines of the launcher's
   file (the **Saved in** row), keeping its comments and any other
   settings; the program must be there, and arguments may only use the
   variables RetroFE fills in (`%ITEM_FILEPATH%`, `%ITEM_NAME%`,
@@ -545,7 +592,7 @@ A launcher's screen shows its program, arguments and working folder, with:
 - **Duplicate and edit** and **Delete launcher** (only when nothing uses it).
 
 Changes keep the original in `manage/backups` and take effect when RetroFE
-reloads, after you close Manage.
+reloads, which it does by itself after the save.
 
 ### Downloading emulators
 
@@ -556,10 +603,13 @@ every emulator has a build everywhere: one that hasn't says "No Linux arm64
 build" (or "No macOS build"...) in the list and on its screen, which has no
 Install (see below). On any other system the screens only say "Emulator
 downloads aren't available on this system." **Download
-an emulator** is the first row of **Add a launcher** (which the bare
-install's "Add your first launcher/emulator" opens), and a link right after
-the Launcher choice of **Add a system**; coming back, the Launcher choice
-offers what was just installed, chosen already when it's the one new launcher.
+an emulator** is what the Emulator row of **Add a launcher** (which the bare
+install's "Add your first launcher/emulator" opens) opens it as the
+Emulator row's picker (see [Launchers](#launchers)); there, installs make no
+launcher of their own and the RetroArch cores links aren't shown. It's also
+a link right after the Launcher choice of **Add a system**, where installs
+make their launchers; coming back, the Launcher choice offers what was just
+installed, chosen already when it's the one new launcher.
 
 - **Download an emulator** lists the six with their state ("Not installed,
   1.22.2 available", "Installed 1.22.1, 1.22.2 available", "Installed
@@ -616,8 +666,8 @@ Launchers go in `launchers.linux/` or `launchers.apple/`, with
 
 Downloads, partial downloads and what's installed are kept in
 `manage/downloads/` ([FOLDERS.md](FOLDERS.md)); the emulators go in
-`emulators/<name>/`. A new launcher, like any change, applies after RetroFE
-reloads, when you close Manage. The design is in
+`emulators/<name>/`. A new launcher, like any change, applies once RetroFE has
+reloaded, which it does by itself when the download is done. The design is in
 [design/emulator-downloads.md](design/emulator-downloads.md).
 
 ### RetroArch settings
@@ -688,7 +738,7 @@ details and what you can do with it:
 
 | Button | What it does |
 |--------|--------------|
-| Use this theme | Sets `layout` in your settings; RetroFE switches to it after it reloads, when you close Manage. Not for a theme without `splash.xml` (RetroFE wouldn't start); a theme made with the editor needs a wheel too. |
+| Use this theme | Sets `layout` in your settings; RetroFE reloads to switch to it. Not for a theme without `splash.xml` (RetroFE wouldn't start); a theme made with the editor needs a wheel too. |
 | Edit this theme | Opens the [theme editor](THEME_EDITOR.md): its widgets for an editor-made theme; for a hand-made one, the [layout editor](THEME_EDITOR.md#hand-made-themes-the-layout-editor), which changes the elements its pages already have in place. |
 | Duplicate this theme | Copies the theme as "*name* Copy". Editor-made themes only. |
 | Delete this theme | Under Actions. Deletes the theme's folder, after a second Select. Editor-made themes only, and not the one in use. |
@@ -790,6 +840,8 @@ The page places the form with a `<form>` element:
 | `x`, `y`, `width`, `height`, `xOrigin`, `yOrigin`, `layer`, `alpha`, `monitor` | As for other components |
 | `font`, `fontSize`, `fontColor`, `loadFontSize` | Text, as for `<text>` |
 | `focusColor` | Text color of the focused row (default `ffffff`) |
+| `columnGap` | Space between result columns in layout pixels (default 1.5 x `fontSize`) |
+| `textInset` | Inset of left-aligned row text in layout pixels (default 0.35 x `fontSize`) |
 | `rowHeight` | Height of each row (default 1.6 x `fontSize`) |
 | `labelWidth` | Width of the label column (default 40% of the width) |
 | `focusBackgroundColor`, `focusBackgroundAlpha` | Highlight behind the focused row |
@@ -801,9 +853,8 @@ The page places the form with a `<form>` element:
 | `onText`, `offText` | How switches read (default `On` / `Off`) |
 | `rowDetailColor`, `rowDetailAlpha` | Color and opacity of a result's detail on the right, and of a link's status and marker (default `fontColor` at 0.7) |
 | `linkMarker` | Text at the right of a link (default `>`; empty for none) |
-| `backButton` | Show the mouse and touch Back button (default yes; `no` hides it) |
-| `backText`, `closeText` | Button labels (default `< Back` and `< Close` on the first screen; layout fonts draw ASCII only) |
-| `backColor` | Button text color (default `fontColor` at `headerAlpha`) |
+| `backButton` | The back button at the end of the bar (default yes; `no` leaves it out, and Back, Escape and the hints still go back) |
+| `crumbAlpha` | Opacity of the earlier screens in the title row's path (default 0.6, in the title's color) |
 | `headerColor`, `headerAlpha` | Section headers and results' labels (default `fontColor` at 0.7) |
 | `separatorColor`, `separatorAlpha` | A thin line under section headers and between the rows of a results list (default alpha 0: none) |
 | `imageBackgroundColor`, `imageBackgroundAlpha` | Backing behind pictures and results' thumbnail boxes (default alpha 0: none) |
@@ -819,17 +870,36 @@ The page places the form with a `<form>` element:
 | `buttonColor`, `buttonAlpha` | Behind the pinned bar's buttons that aren't focused (default white at 0.06; alpha 0: none). The focused one gets `focusImage` or the focus background. |
 | `pinActions` | `no` leaves a screen's buttons where the form puts them instead of in a bar pinned at the bottom |
 | `title` | `no` hides the screen's title |
-| `titleDetail` | A value drawn at the right of the title row, smaller, in `infoColor`; nothing when it's empty. `titleDetail="info:pendingChanges"` shows the changes waiting for a reload ("2 changes apply when you close Manage"), as the built-in page and Aeon Nox do. Default: none. |
+| `titleDetail` | A value drawn at the right of the title row, smaller, in `infoColor`; nothing when it's empty. `titleDetail="info:pendingChanges"` shows the changes waiting for a reload ("2 changes waiting") while something holds it, as the built-in page and Aeon Nox do. Default: none. |
 | `hints` | `no` hides the controls hint at the bottom |
 
 Text that doesn't fit its column ends in `...`; a result's detail gets the
 room it needs, up to about half the row when the name needs the rest. Long
 notes and values wrap, breaking long paths where they reach the edge.
 
+The **title row** at the top shows the path to the screen, e.g. "Manage >
+Launchers > Add a launcher": each screen's title (a bound one too, such as a
+launcher's name, read again after a reload), the earlier ones fainter
+(`crumbAlpha`). The file browser's screens read "Choose a folder" (or "Choose a
+file") for its places and the folder's name inside one. When it doesn't
+fit, the oldest go first and "... >" stands in for them; the current title is
+cut short last. Clicking or tapping an earlier screen goes back to it, as
+pressing Back that many times would: a screen with unsaved changes stops it
+there with its warning, and a second click goes on. It stays in view while the
+rows scroll.
+
 From the bottom up, the form has the hints, the status line after an action,
 then the **pinned bar**: the form's first `<actions>` and any straight after it
 (see `pin` below), with a line over it (`separatorColor`). The rows scroll
-above it. Hints use one line. Letter jump is dropped first when space is
+above it. The bar always ends with the **back button**, at its right: it reads
+**Cancel** when leaving would drop unsaved changes (the ones the leave warning
+asks about), **Close** on the first screen, where it closes Manage, and
+**Back** otherwise; a form can name it with `back="..."` (Filters says
+Done). Pressing it is pressing Back, warning included. Up, Down, Left, Right
+and Page Down reach it like the bar's other buttons; Page Down goes to it only
+when the bar has nothing else, and Back, Escape and the mouse's side button go
+back without focusing it. On a screen with only notes, Left/Right still page
+them. Hints use one line. Letter jump is dropped first when space is
 short, then paging; the primary action and Back have priority. On note-only
 screens, Up/Down scroll the notes. Page Up/Down scroll a page when no row
 takes focus, including when focus is in a bar. Left/Right chooses the bar
@@ -876,7 +946,9 @@ panel beside the rows, as on Home.
 It follows the page's first `<form>`.
 
 Set `formsRenderer = imgui` in `settings.conf` to draw the screens with Dear
-ImGui instead, for example while developing.
+ImGui instead, for example while developing. They show the same path above
+the form, the earlier screens as small buttons, and end with Apply (on a
+picker) and the same back button.
 
 ### The on-screen keyboard
 
@@ -956,8 +1028,13 @@ one with `layouts/<layout>/forms/<screen>.xml`:
 | `progress` | A progress bar bound to a fraction from 0 to 1, or `busy` for an indeterminate bar; hidden when empty or invalid |
 | `image` | A picture whose file `bind` gives, `rows` high (default 4), keeping its shape; hidden when there's no file or it can't be loaded |
 | `button` | Runs an `action`. With `confirm="Delete this game?"` the first Select asks that, and a second one runs it; anything else cancels. `{bind:<key>}` in the question is that binding's value when it's asked, e.g. `confirm="Download {bind:download:name}?"`. `primary="yes"` applies to a button in the pinned `<actions>` bar. It marks the button that saves the fields; its Page down hint turns green after an edit when it can run. |
-| `link` | Opens the screen `open` (a form id), with this screen's parameters; `status` is shown on the right; help appears in the help panel, or on the hint line when there is no panel (ImGui: a tooltip) |
-| `results` | Rows to choose from, e.g. games matching a search. Select opens the screen `open` for that row: its id as the parameter `param` (default `id`), plus whatever else the row needs to find its record. `limit` rows at most (default 200), with a note saying how many there are in all; `empty` is shown when there are none. Left/Right page through them, or with `jump="letter"` jump to the previous or next letter; letterUp/letterDown do that in any list. A row that stands for a screen to go to rather than a record ("Add a launcher called lr-stella2014", a system's "Games  622 games") is drawn with the link marker, like a `link`. |
+| `link` | Opens the screen `open` (a form id), with this screen's parameters; `status` is shown on the right; help appears in the help panel, or on the hint line when there is no panel (ImGui: a tooltip). With `pickFor="emulator:newCore"` it opens that screen as a picker for that binding (see [Screens and parameters](#screens-and-parameters)). |
+| `results` | Rows to choose from, e.g. games matching a search. Select opens the screen `open` for that row: its id as the parameter `param` (default `id`), plus whatever else the row needs to find its record. `limit` rows at most (default 200), with a note saying how many there are in all; `empty` is shown when there are none. Left/Right page through them, or with `jump="letter"` jump to the previous or next letter; letterUp/letterDown do that in any list. A row that stands for a screen to go to rather than a record ("Add a launcher called lr-stella2014", a system's "Games  622 games") is drawn with the link marker, like a `link`. With `columns="Version\|Status"` the list is a table: a header line with those names, then each row's label and its values in aligned columns (the provider fills `Row::columns`). Column positions are worked out from all the rows, so they don't move while scrolling; the label keeps at least 40% of the width and long text is cut with "...". The row's severity colours the last column, and `detail` isn't drawn. |
+
+On `<form>`, `back="Done"` names the back button at the end of the bar
+(default: Cancel, Close or Back, as above), and `marked="download:justInstalled"`
+names a value that, when set, is the row a picker marks first (else the
+field's value).
 
 Every field can have `label`, `hint` (shown while empty), `help` (shown
 under it, or in the help panel), `preview` (a value giving a picture's file,
@@ -969,6 +1046,8 @@ a value to use as the title when it has one, e.g. `bind="game:title"`.
 `focus="emulator:newName"` names a field by its binding, action, or open target
 to focus when the form first opens. If it is hidden or cannot take focus, the
 first focusable row is used; returning to a form restores its previous focus.
+A field with `autofocus="no"` is never the row a form opens on (the file
+browser's "Browse with Windows..." is listed first but isn't focused first).
 
 Buttons in the pinned `<actions>` bar that save the fields use `primary="yes"` (Save, Add system, Create,
 or Use this file). After an edit, the Page down hint is green only when its
@@ -986,9 +1065,32 @@ passes them on. A row opens only its own parameters, never the current
 screen's, so nothing carries over from an unrelated screen. Forms read them
 as `param:<name>`, e.g. `<value label="Id" bind="param:id"/>`.
 
+**Pickers.** A screen can be opened to choose a value for a field of the
+screen under it: open it with the parameter `pickFor` set to that field's
+binding (e.g. `pickFor=emulator:newCore`; a `link` with `pickFor="..."`
+does), plus whatever else its provider needs. Manage reads the binding's value as the picker opens (the parameter
+`pickValue`, unless the opener sets it) and drops both from what a link on
+the picker opens. On a picker, results rows that carry a pick value
+(`Row::pick`, set by the provider) are chosen rather than opened: Select or
+a click marks the row with `*` and keeps it highlighted. The mark starts on
+the row the form's `marked=` value names (e.g. the emulator just installed
+from it), else on the row of the field's value. The bar gets **Apply** (primary), which sets
+the field to the marked row's value on the screen under the picker, as
+typing it would (not saved), and goes back there; it's dimmed until another
+row is marked. The back button reads **Cancel** and leaves the field as it
+was. Rows without a pick value act as anywhere else, e.g. open a screen to
+install something first; a provider that needs to know where they were
+opened from passes that in the row's parameters (the emulator downloads
+pass `forLauncher=yes`). A `file` field with `pick="yes"` on a picker picks
+the file chosen in the browser, or a path typed into it: it's applied at
+once, as Apply would. Both renderers do this. Page Down on a picker goes to
+Apply, also while it can't run (its hint says why), and the "Page down:
+Apply" hint is green when it can.
+
 A screen with unsaved changes can ask before you leave it (Back, Escape,
-F10, the Close button, or closing RetroFE's window): it says so once, and
-leaving the same way again drops the changes. Each way of leaving gets its
+the back button, F10, the ImGui window's close button, or closing RetroFE's window): it says so once, and
+leaving the same way again drops the changes. A click on an earlier screen
+in the title row is leaving with Back. Each way of leaving gets its
 own warning first: after Back warned, F10 or a window close warns again
 rather than leaving, and a window close says that closing it again quits
 ("... or close the window again to quit and discard them."). Moving on the
@@ -1026,7 +1128,7 @@ Actions:
 |--------|------|
 | `settings.save` | Writes the changed settings |
 | `collection.create` | Creates a system (collection) from `draft:name`, `draft:romPath`, `draft:extensions`, `draft:executable` and `draft:arguments` |
-| `changes.apply` | Reloads RetroFE now, then opens this screen again |
+| `changes.apply` | Reloads RetroFE now, then opens the hub again (legacy action) |
 | `open.<form>` | Opens a screen with this screen's parameters, like a `link`, e.g. `open.controls` |
 | `back` | Returns to the previous screen, e.g. for a Done button |
 
@@ -1038,9 +1140,11 @@ Each Manage section serves its own bindings through a **provider**
 gets the screen's parameters with every call. An action can open a screen or
 go back once it succeeds, or ask for the next input the user presses
 (`Result::capture`, as Settings > Controls does), a provider can object to
-leaving a screen with unsaved changes, and it can ask RetroFE to reload once
-the manager closes (which the "changes waiting" line counts). An action can
-also reload now and come back to a screen (`Result::reload` with `open`).
+leaving a screen with unsaved changes (which also holds the automatic reload),
+and it can ask RetroFE to reload once nothing holds it (which the "changes
+waiting" line counts while something does). Its view state (`saveView`:
+searches, filters) is carried across the reload. An action can also reload now
+and come back to a screen (`Result::reload` with `open`).
 How to add a section, its forms and its provider is in
 [design/manage-forms.md](design/manage-forms.md).
 

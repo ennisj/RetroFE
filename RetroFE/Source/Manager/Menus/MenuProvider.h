@@ -62,6 +62,7 @@ namespace Manager
         void refresh() override;
         void enter(const Screen& screen) override;
         std::string leaving(const Screen& screen) override;
+        bool unsaved(const Screen& screen) override;
         void discard(const Screen& screen) override;
         unsigned generation() const override;
 
@@ -138,6 +139,8 @@ namespace Manager
         // Drafts
         std::string addEntry_, addSource_;
         std::string newKind_ = "menu", newName_, newParent_, newSource_;
+        std::map<std::string, std::string> newStart_;   // New menu: each field the user set, as it showed before
+        std::map<std::string, std::string> addStart_;   // Entries, Sources: the choice to add, as it showed before
         std::string newFile_;
         EditBuffer edits_;
         std::set<std::string> deleted_;    // deleted this session, for the screen left behind

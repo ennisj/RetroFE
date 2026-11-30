@@ -181,19 +181,15 @@ static Test::Suite emulators("emulators", [] {
         check(all.total == 8, "retro, notepad, spare, NES's own and two local launchers, Tools', Both's: " + std::to_string(all.total));
 
         const Forms::Row* retro = f.row("emulator:search", "retro", "global");
-        check(retro && contains(retro->detail, "Global") && contains(retro->detail, "retroarch.exe")
-              && contains(retro->detail, "2 systems") && !contains(retro->detail, "missing"),
-              "retro: where, program and users");
+        check(retro && retro->columns.size() == 2 && contains(retro->columns[0], "2 systems") && retro->columns[1].empty(), "retro users and status");
         const Forms::Row* notepad = f.row("emulator:search", "notepad", "global");
-        check(notepad && contains(notepad->detail, "missing.exe (missing)") && contains(notepad->detail, "1 system, 1 game"),
-              "notepad: missing program, an alternative of Arcade and a.zip's pick");
+        check(notepad && notepad->columns.size() == 2 && notepad->columns[1] == "Program missing" && notepad->severity == Forms::Severity::Warning, "missing program");
         const Forms::Row* spare = f.row("emulator:search", "spare");
-        check(spare && contains(spare->detail, "Unused"), "spare is unused");
+        check(spare && spare->columns[0] == "Unused", "spare is unused");
         const Forms::Row* nes = f.row("emulator:search", "NES", "collection");
-        check(nes && contains(nes->detail, "NES's own file"), "a collection's own launcher file");
+        check(nes && contains(nes->label, "(NES)"), "collection in label");
         const Forms::Row* local = f.row("emulator:search", "NES.special", "local");
-        check(local && local->label == "special" && contains(local->detail, "NES, local") && contains(local->detail, "1 game"),
-              "a collection-local launcher");
+        check(local && local->label == "special (NES)" && contains(local->columns[0], "1 game"), "local launcher");
 
         f.model->set("emulator:query", "RETROARCH");
         check(f.model->rows("emulator:search", 200).total == 4, "search matches the program's name, ignoring case");
@@ -273,6 +269,48 @@ static Test::Suite emulators("emulators", [] {
         check(!f.model->actionProblem("emulator.delete").empty(), "and can't be deleted");
     });
 
+    run("emulators: Add a launcher's Emulator row takes a program file, and only real changes are unsaved", [] {
+        std::string root = makeInstall("emu-add-custom");
+        writeFile(root + "/emu/tool.exe", "x");
+        Fixture f(root);
+        f.model->setScreen("emulator-new", {});
+        // Before, the draft started with only a name and the preset: Restarts RetroFE switched on
+        // and off again ("no") counted as a change, and leaving warned with nothing to create
+        f.model->set("emulator:newReboot", "yes");
+        f.model->set("emulator:newReboot", "no");
+        check(!f.model->unsaved(f.model->screen()), "a toggle put back as it was is no change");
+        checkEqual(f.model->leaving(f.model->screen()), "", "so leaving doesn't warn");
+        f.model->set("emulator:newName", "Tool");
+        f.model->set("emulator:newName", "");
+        check(!f.model->unsaved(f.model->screen()), "nor a name typed and cleared");
+
+        // Add Custom Emulator: the file chosen is the program
+        f.model->set("emulator:newEmulator", root + "/emu/retroarch.exe");
+        checkEqual(f.model->get("emulator:newEmulatorText"), "retroarch.exe", "the Emulator row names the file");
+        checkEqual(f.model->get("emulator:newExecutable"), root + "/emu/retroarch.exe", "it's the program");
+        checkEqual(f.model->get("emulator:newPreset"), "retroarch", "RetroArch's preset, from its name");
+        checkEqual(f.model->get("emulator:newCoreText"), "Not chosen yet", "so Core can be chosen");
+        check(f.model->unsaved(f.model->screen()), "a pick is a change");
+        f.model->set("emulator:newCore", root + "/emu/cores/snes.dll");
+        f.model->set("emulator:newEmulator", root + "/emu/tool.exe");
+        checkEqual(f.model->get("emulator:newPreset"), "file", "a program nothing is known about: the game's file");
+        checkEqual(f.model->get("emulator:newCore"), "", "the core went with RetroArch");
+        checkEqual(f.model->get("emulator:newCoreText"), "N/A", "N/A");
+        f.model->set("emulator:newPreset", "custom");
+        f.model->set("emulator:newEmulator", root + "/emu/retroarch.exe");
+        f.model->set("emulator:newEmulator", root + "/emu/tool.exe");
+        checkEqual(f.model->get("emulator:newPreset"), "file", "and RetroArch's preset doesn't stay with it");
+        f.model->set("emulator:newName", "Tool");
+        checkEqual(f.model->actionProblem("emulator.create"), "", "Name and Emulator: Create can run");
+
+        // A copy starts with the launcher's values: nothing unsaved until one changes
+        f.model->setScreen("emulator-new", { { "from", "notepad" }, { "fromScope", "global" } });
+        check(!f.model->unsaved(f.model->screen()), "an untouched copy");
+        checkEqual(f.model->get("emulator:newEmulatorText"), "missing.exe", "its program");
+        checkEqual(f.model->get("emulator:newCoreText"), "N/A", "custom arguments: no core");
+        checkEqual(f.model->get("emulator:newReboot"), "yes", "its restart");
+    });
+
     run("emulators: adding a launcher", [] {
         std::string root = makeInstall("emu-add");
         Fixture f(root);
@@ -294,6 +332,7 @@ static Test::Suite emulators("emulators", [] {
         f.model->set("emulator:newCore", root + "/emu/cores/snes.dll");
         checkEqual(f.model->actionProblem("emulator.create"), "", "ready");
         check(!f.model->leaving(f.model->screen()).empty(), "leaving warns while it isn't created");
+        check(f.model->unsaved(f.model->screen()), "unsaved, as leaving says");
         std::string command = f.model->get("emulator:newCommand");
         check(contains(command, "%RETROFE_PATH%") && contains(command, "-L \"%RETROFE_PATH%") && contains(command, "\"%ITEM_FILEPATH%\""),
               "paths inside RetroFE's folder are stored relative to it: " + command);
@@ -305,8 +344,9 @@ static Test::Suite emulators("emulators", [] {
         check(content.rfind("executable = %RETROFE_PATH%", 0) == 0 && contains(content, "arguments = -L \"%RETROFE_PATH%")
               && !contains(content, "currentDirectory"), "the new file: " + content);
         check(fs::exists(root + "/manage/backups/launchers." + os() + "/SNES9x.conf.absent"), "recorded as new in the backups");
-        check(f.indexer.changesPending(), "RetroFE reloads when the manager closes");
+        check(f.indexer.changesPending(), "RetroFE reloads once nothing holds it");
         checkEqual(f.model->leaving(f.model->screen()), "", "nothing left to lose");
+        check(!f.model->unsaved(f.model->screen()), "nothing unsaved, as leaving says");
         f.model->setScreen("emulators", {});
         check(f.row("emulator:search", "SNES9x", "global") != nullptr, "listed straight away, before the index is rebuilt");
 

@@ -20,6 +20,7 @@
 #include <SDL2/SDL.h>
 #include <optional>
 #include <string>
+#include <vector>
 
 // Draws any form with Dear ImGui. Call draw() between ImGui::Begin and End.
 class FormView
@@ -44,6 +45,16 @@ public:
     // Disarms a button waiting for confirmation; false if none was
     bool cancelConfirm();
 
+    // The screen was opened to pick a value (Forms::Picker); call after reset().
+    // Select on a row with a pick value marks it; the manager draws Apply.
+    void setPicker(const std::string& pickFor, const std::string& current, const std::string& marked = {})
+    {
+        picker_.open(pickFor, current, marked);
+    }
+    const Forms::Picker& picker() const { return picker_; }
+    // Why Apply can't run, from the rows last drawn; "" when it can
+    std::string applyProblem() const { return picker_.applyProblem(shownPicks_); }
+
     void draw(const Forms::Form& form, Forms::Model& model);
 
     // Runs a requested file or folder picker. They block, so call this
@@ -54,8 +65,13 @@ public:
     // asking to open a form (Result::open), if any
     std::optional<Forms::Model::Result> takeResult();
 
-public:
+    // What holds an automatic reload here (Manager::ReloadHold): a button
+    // waiting for its confirmation, a text field being typed in, a dropdown
+    // open when last drawn
     bool confirmationArmed() const { return confirm_.armed() != nullptr; }
+    bool isEditing() const { return editing_ != nullptr; }
+    bool dropdownOpen() const { return dropdownOpen_; }
+
 private:
     struct Browse
     {
@@ -64,6 +80,7 @@ private:
         std::string title;
         std::string filterName;
         std::string pattern;
+        bool picks = false;   // the field's pick="yes": on a picker, the file chosen is what it picks
     };
 
     void drawFields(const std::vector<Forms::Field>& fields, Forms::Model& model);
@@ -72,6 +89,7 @@ private:
     void drawButton(const Forms::Field& field, Forms::Model& model, bool inRow);
     void drawResults(const Forms::Field& field, Forms::Model& model);
     void drawLink(const Forms::Field& field, Forms::Model& model);
+    std::string pickMark(const Forms::Row& row) const;
     void drawImage(const Forms::Field& field, Forms::Model& model);
     void drawNotes(const Forms::Field& field, Forms::Model& model);
     void label(const Forms::Field& field);
@@ -88,7 +106,10 @@ private:
     bool discard_ = false;
     unsigned generation_ = 0;   // the model's when last drawn: a new one rechecks pictures' files
     Forms::Confirm confirm_;
+    Forms::Picker picker_;
+    std::vector<std::string> shownPicks_;     // the pick values of the rows drawn
     const Forms::Field* editing_ = nullptr;   // the text field being edited
+    bool dropdownOpen_ = false;
     std::string editBuffer_;
     std::string editOriginal_;
     std::optional<Browse> browse_;

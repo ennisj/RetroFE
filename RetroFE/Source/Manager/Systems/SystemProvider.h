@@ -22,6 +22,7 @@
 #include "../../Library/Media.h"
 #include "../../Library/Search.h"
 #include <map>
+#include <optional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -81,8 +82,11 @@ namespace Manager
         void restoreView(const Forms::Params& state) override;
         void refresh() override;
         void update(float) override { updateImport(); }
+        bool backgroundWork() const override;
+        std::string doneMessage(const Screen& screen) const override;
         void enter(const Screen& screen) override;
         std::string leaving(const Screen& screen) override;
+        bool unsaved(const Screen& screen) override;
         void discard(const Screen& screen) override;
         unsigned generation() const override;
 
@@ -218,6 +222,7 @@ namespace Manager
 
         GameImport import_;
         std::string importFolder_, importSystem_;
+        bool importCopied_ = false;   // Copy games ran for importFolder_: Add games has nothing left to lose
         bool importSubfolders_ = true, importArtwork_ = true, importMetadata_ = true;
         unsigned importObserved_ = 0;
         void updateImport();
@@ -227,9 +232,22 @@ namespace Manager
         IndexPtr menuIndex_;
         std::string defaultMenu_;
         std::map<std::string, std::string> add_;
+        // Each field the user set on Add a system, as it showed before: the form
+        // is unsaved while any of them shows something else (raw: add_'s value
+        // then, put back by discard)
+        struct AddStart
+        {
+            std::string shown;
+            std::optional<std::string> raw;
+        };
+        std::map<std::string, AddStart> addStart_;
+        bool addStarted(const Screen& screen);
         std::map<std::string, bool> addTyped_;
         IndexPtr addLauncherIndex_;
         std::vector<std::string> addLauncherIds_;
+        // The launchers there were before (restoreView, a new provider after a
+        // reload): one added since is chosen, as it is while the provider lives
+        bool addLauncherBaseline_ = false;
         IndexPtr suggestionIndex_;
         std::string suggestedLauncher_;   // the launcher and, for a new one, its program
         std::string countedKey_;

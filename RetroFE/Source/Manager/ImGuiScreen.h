@@ -84,6 +84,7 @@ namespace Manager
 
         // As Provider::leaving / discard
         virtual std::string leaving() { return ""; }
+        virtual bool backgroundWork() const { return false; }
         virtual void discard() {}
 
         // A message for the user (e.g. why they can't leave yet): an error, a

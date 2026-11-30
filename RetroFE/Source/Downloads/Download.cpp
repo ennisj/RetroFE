@@ -15,6 +15,7 @@
  */
 #include "Download.h"
 #include "Hash.h"
+#include "../Utility/Log.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -100,9 +101,13 @@ namespace Downloads
         }
         if (!file.sha256.empty()) {
             if (sha256File(path) != file.sha256) {
+                LOG_INFO("Downloads", name + ": checksum mismatch");
                 error = name + " doesn't match its checksum: it's damaged, or changed on the server";
                 return false;
             }
+            LOG_INFO("Downloads", name + ": checksum verified");
+        } else {
+            LOG_INFO("Downloads", name + ": no checksum published");
         }
         return true;
     }

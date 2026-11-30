@@ -243,7 +243,7 @@ const char* const addForm = R"(
 const char* const systemAddForm = R"(
 <form id="system-add" title="Add a system">
   <note bind="system:status"/>
-  <note value="Choose the launcher that runs your games, then name the system. RetroFE shows it after it reloads, when you close Manage." panel="yes"/>
+  <note value="Choose the launcher that runs your games, then name the system. Once it's added, RetroFE reloads to show it." panel="yes"/>
   <choice label="Launcher" bind="system:addLauncher" options="system:addLaunchers" enabledWhen="system:addHasLaunchers"/>
   <note bind="system:addLauncherNote"/>
   <link label="Download an emulator" open="download-emulators"/>
@@ -306,7 +306,7 @@ Words systemWords()
         { "{exts}", "zip" }, { "{nameHint}", "Arcade" },
         { "{intro}", "" },
         { "{empty}", "No systems match. Add one with Add a system." },
-        { "{addIntro}", "Point RetroFE at a folder of games and the emulator that runs them. It shows the new system after it reloads, when you close Manage." },
+        { "{addIntro}", "Point RetroFE at a folder of games and the emulator that runs them. Once it's added, RetroFE reloads to show it." },
         { "{launcherLabel}", "Launcher" }, { "{programLabel}", "Emulator" },
         { "{programHelp}", "The program that runs the games, e.g. an emulator's .exe." },
         { "{launcherLink}", "Launcher" }, { "{defaultLauncherLabel}", "Default launcher" },
@@ -326,7 +326,7 @@ Words videoWords()
         { "{exts}", "mp4,mkv,avi" }, { "{nameHint}", "Music videos" },
         { "{intro}", "A video collection is a folder of videos, marked with type = videos in its info.conf. RetroFE plays them itself, or hands them to a video player such as VLC." },
         { "{empty}", "No video collections yet. Add one with Add a video collection." },
-        { "{addIntro}", "Point RetroFE at a folder of videos. RetroFE plays them itself, or a video player you choose does. It shows the new collection after it reloads, when you close Manage." },
+        { "{addIntro}", "Point RetroFE at a folder of videos. RetroFE plays them itself, or a video player you choose does. Once it's added, RetroFE reloads to show it." },
         { "{launcherLabel}", "Video player" }, { "{programLabel}", "Player program" },
         { "{programHelp}", "A video player such as VLC (vlc.exe) or mpv (mpv.exe). It becomes the launcher VideoPlayer." },
         { "{launcherLink}", "Playback" }, { "{defaultLauncherLabel}", "Video player" },

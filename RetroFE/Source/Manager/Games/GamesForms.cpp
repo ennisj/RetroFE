@@ -36,7 +36,7 @@ const char* const gamesForm = R"(
 
 // What the Games search looks through
 const char* const gamesFiltersForm = R"(
-<form id="games-filters" title="Filters">
+<form id="games-filters" title="Filters" back="Done">
   <choice label="In" bind="game:filter" options="game:filters"
           help="A system, a merged collection, or a menu: a menu covers everything below it."/>
   <toggle label="Only games without metadata" bind="game:onlyNoMetadata" visibleWhen="!game:onlyHidden"/>

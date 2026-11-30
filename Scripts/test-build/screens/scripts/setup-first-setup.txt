@@ -9,33 +9,31 @@ shot first-start
 # BuiltinForms manage: the first link is "Add your first launcher/emulator".
 key Return
 wait 1
-# EmulatorsForms emulator-new: Download an emulator (a link), Name (focused),
-# Program, Arguments, Core (once a RetroArch preset is chosen), Working folder,
-# Restarts RetroFE, Runs (a value, not focusable), Create launcher.
-shot add-launcher
-key Up
-# DownloadForms download-emulators: the six emulators are listed at once; the
-# check for releases that follows reads GitHub, so what it says varies on CI.
-key Return
-wait 3
-shot download-emulators
-# Back to Add a launcher (leaving stops the check), then Down to Name. Select
-# on a text field opens the on-screen keyboard; posted WM_CHAR arrives as
+# EmulatorsForms emulator-new: Name (focused), Emulator, Core (a link, greyed
+# out and "N/A" until the emulator is RetroArch), Arguments, Working folder,
+# Restarts RetroFE, Runs (a value, not focusable), Create launcher. Select on
+# a text field opens the on-screen keyboard; posted WM_CHAR arrives as
 # SDL_TEXTINPUT; Select again closes it.
-key Escape
-wait 1
-key Down
+shot add-launcher
 key Return
 type NES
 key Return
 wait 1
 shot launcher-name
+# Emulator opens DownloadForms download-emulators as a picker: Add Custom
+# Emulator (focused, the form's focus=) above the six emulators, listed at
+# once; the check for releases that follows reads GitHub, so what it says
+# varies on CI. The fake RetroArch has no download record, so it isn't
+# installed there: it's added as a custom emulator.
+key Down
+key Return
+wait 3
+shot download-emulators
 # Every browser (BrowserForms file-browser) opens on its places list, which
 # loads in two steps: the drives first, then RetroFE's folder, recent folders,
 # Downloads and Desktop above them, with focus kept on the row it had. So wait,
 # then Left twice (a page up within a results list, FormWidget::pageResults) to
 # reach the top row, RetroFE's folder.
-key Down
 key Return
 wait 3
 key Left x2
@@ -44,6 +42,8 @@ shot program-places
 # A file browser has no "Use this folder": .., then folders and matching files
 # by name. RetroFE's folder: .., downloads, emulators -> Down x2. emulators:
 # .., RetroArch -> Down. RetroArch: .., cores, info, retroarch.exe -> Down x3.
+# Choosing it applies the picker: back on Add a launcher, Emulator reads
+# RetroArch and the RetroArch arguments are chosen, so Core can be chosen.
 key Return
 wait 2
 key Down x2
@@ -56,19 +56,20 @@ key Down x3
 key Return
 wait 2
 shot program-chosen
-# Arguments: Right picks the RetroArch preset (-L core), which shows Core
+# Core opens DownloadForms download-cores as a picker: Add Custom Core
+# (focused) above "Install RetroArch first" and the RetroArch row
 key Down
-key Right
-wait 1
-shot retroarch-preset
-key Down
+key Return
+wait 2
+shot cores-picker
 key Return
 wait 3
 key Left x2
 wait 1
 shot core-places
 # RetroFE's folder -> emulators (Down x2) -> RetroArch (Down) -> cores (Down)
-# -> .., fceumm_libretro.dll (Down)
+# -> .., fceumm_libretro.dll (Down): the core file is picked, back on Add a
+# launcher
 key Return
 wait 2
 key Down x2
@@ -84,25 +85,35 @@ key Down
 key Return
 wait 2
 shot core-chosen
-# From Core: Working folder, Restarts RetroFE, Create launcher
-key Down x3
+# From Core: Arguments, Working folder, Restarts RetroFE, Create launcher
+key Down x4
 wait 1
 shot create-focused
 key Return
-wait 2
+wait-file launchers.windows/NES.conf 10 fceumm_libretro.dll
+# Saved changes apply by themselves: 1.5 s after the last key RetroFE reloads
+# and Manage comes back on the hub (ManagerUI::update, Manager::ReloadHold).
+# The log says when it has, and when the restored screens have been checked
+# against the library read again (Manager::AfterReload::reopenedLine and
+# restoredLine); a moment more and that screen is drawn.
+wait-log Manage reopened (reload 1) 60
+wait-log Manage's screens restored (reload 1) 60
+wait-drawn 60
+expect-file launchers.windows/NES.conf retroarch.exe
+wait 1
 shot launcher-created
 # Create returns to the hub (focus on "Add your first system"); open Launchers
 # to show the new launcher. Hub rows (BuiltinForms manage, after a launcher
-# exists): Add your first system, Apply changes now, Games, Menus, Systems,
-# Videos, Launchers, Themes: Launchers is the 7th.
-key Down x6
+# exists): Add your first system, Games, Menus, Systems,
+# Videos, Launchers, Themes: Launchers is the 6th.
+key Down x5
 key Return
 wait 1
 shot launcher-list
-# Back to the hub, where focus stays on Launchers: six up to the first row
+# Back to the hub, where focus stays on Launchers: five up to the first row
 key Escape
 wait 1
-key Up x6
+key Up x5
 wait 1
 shot hub-before-system
 # SystemForms system-add: Launcher (the only launcher, NES, is chosen), then
@@ -118,7 +129,11 @@ key Down x6
 wait 1
 shot system-form-add-focused
 key Return
-wait 2
+# Add system: the second reload, back on the new system's screen
+wait-log Manage reopened (reload 2) 60
+wait-log Manage's screens restored (reload 2) 60
+wait-drawn 60
+wait 1
 shot system-added
 # Created: the system's own screen opens; Add games is its first link
 # (SystemForms {addGamesLink}). Tune on CI.
@@ -165,6 +180,11 @@ shot copy-focused
 key Return
 wait-file "collections/Nintendo Entertainment System/roms/Addams Family, The (USA).nes" 45
 wait-file "collections/Nintendo Entertainment System/medium_artwork/logo/Addams Family, The (USA).png" 45
+# The copy is a saved change too: the third reload, back on Add games with its result
+wait-log Manage reopened (reload 3) 90
+wait-log Manage's screens restored (reload 3) 60
+wait-drawn 60
+wait 1
 shot copied-games
 # Back out: Add games -> the system -> the hub -> Manage closes (Back on the
 # hub closes it). One at a time, to see where each lands.
@@ -175,8 +195,7 @@ key Escape
 wait 1
 shot back-2
 key Escape
-# Closing Manage with changes reloads RetroFE: the window is black until the
-# reloaded page draws
+# Manage closes on Home: nothing is waiting (the copy was applied already)
 wait 1
 wait-drawn 60
 wait 2

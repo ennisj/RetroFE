@@ -37,7 +37,7 @@ class Configuration;
 //   info:hasCollections    whether there are any, for visibleWhen
 //   info:romCount          matching files in draft:romPath
 //   info:source:<binding>  the file a settings: value comes from, when it isn't settings.conf
-//   info:pendingChanges    "2 changes apply when you close Manage", or "" (see
+//   info:pendingChanges    "2 changes waiting", or "" (see
 //                          PendingChanges.h); info:hasPendingChanges for visibleWhen
 //   settings:screenSize    horizontal and vertical as one choice (options
 //                          "screenSizes": "stretch", "1920x1080"..., "custom");
@@ -70,13 +70,23 @@ public:
     ViewState saveView() const;
     void restoreView(const ViewState& state);
 
+    // A form's title as it reads on screen, a screen that isn't the current one
+    // (no Provider::enter): its bound title (a launcher's name) if that has a
+    // value, else the form's own. boundTitle is only the bound value, or "".
+    std::string titleOf(const Forms::Form& form, const Manager::Screen& screen);
+    std::string boundTitle(const Forms::Form& form, const Manager::Screen& screen);
+
     // Leaving a screen: a provider's warning, or "" (see Provider::leaving)
     std::string leaving(const Manager::Screen& screen);
+    // Whether leaving would warn, asking nothing else of the providers (Provider::unsaved)
+    bool unsaved(const Manager::Screen& screen);
     // The user left anyway: providers drop their unsaved changes
     void discard(const Manager::Screen& screen);
 
     // Every frame while the manager is open
     void update(float dt);
+    bool backgroundWork() const;
+    std::string doneMessage(const Manager::Screen& screen) const;   // Provider::doneMessage
 
     unsigned generation() override;
 

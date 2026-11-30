@@ -86,10 +86,19 @@ namespace Manager
         // asked, newest first. Closing RetroFE's window rewords "leave again
         // to" as "close the window again to quit and" (LeaveWarning.h).
         virtual std::string leaving(const Screen& screen) { (void)screen; return ""; }
+        // Whether leaving(screen) would warn now, without its side effects
+        // (stopping work and the like): it labels the back button "Cancel".
+        // A provider that warns should override both, one from the other.
+        virtual bool unsaved(const Screen& screen) { (void)screen; return false; }
         virtual void discard(const Screen& screen) { (void)screen; }
 
         // Called every frame while the manager is open, for work done a bit at
         // a time (e.g. scanning a folder). Keep each call short.
+        virtual bool backgroundWork() const { return false; }
+        // What the screen last said it finished ("Copied 12 games..."), when
+        // that's on the screen rather than the status line: an automatic reload
+        // starts the screen afresh, so the manager shows it after the reload
+        virtual std::string doneMessage(const Screen& screen) const { (void)screen; return ""; }
         virtual void update(float dt) { (void)dt; }
 
         // Bump this when values change by themselves (e.g. update() found
@@ -169,13 +178,13 @@ namespace Manager
         // The shared library (docs/design/manage-library.md): one index for
         // every section, rebuilt each time the manager opens, and the one
         // editor all writes go through. After a write, call
-        // library->changed(): the manager then reloads RetroFE when it closes.
+        // library->changed(): the manager reloads RetroFE when it is safe to do so.
         // Both may be null (tests), so check.
         Library::Indexer* library = nullptr;
         Library::Editor* editor = nullptr;
 
         // RetroFE should reload to show a change (e.g. a game's new title),
-        // once the user closes the manager rather than straight away
+        // as soon as there are no unsaved edits or running jobs
         std::function<void()> requestReload = [] {};
 
         // Start a game as RetroFE does from a page: collection is its own

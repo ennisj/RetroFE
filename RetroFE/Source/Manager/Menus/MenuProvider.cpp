@@ -138,6 +138,7 @@ void MenuProvider::refresh()
     query_.clear();
     addEntry_.clear();
     addSource_.clear();
+    addStart_.clear();
     newName_.clear();
     newParent_.clear();
     newSource_.clear();
@@ -629,6 +630,7 @@ void MenuProvider::enter(const Screen& screen)
     }
     else if (screen.form == "menu-new") {
         newParent_.clear();
+        newStart_.clear();
     }
     else if (screen.form == "menu-medium") {
         newFile_.clear();
@@ -641,14 +643,52 @@ void MenuProvider::enter(const Screen& screen)
 
 std::string MenuProvider::leaving(const Screen& screen)
 {
-    return screen.form == "menu-info" && edits_.isDirty()
-        ? "You have unsaved changes. Save them, or leave again to discard them." : "";
+    return unsaved(screen) ? "You have unsaved changes. Save them, or leave again to discard them." : "";
+}
+
+bool MenuProvider::unsaved(const Screen& screen)
+{
+    if (screen.form == "menu-new") {
+        // A field set back to what it showed is no change
+        for (const auto& [key, shown] : newStart_) {
+            if (get(key, screen) != shown) return true;
+        }
+        return false;
+    }
+    if (screen.form == "menu-medium") {
+        return !newFile_.empty();   // a file chosen, not yet used
+    }
+    // A collection or system chosen to add, not yet added (a draft, kept out of the view state)
+    if (screen.form == "menu-entries" || screen.form == "menu-sources") {
+        const std::string key = screen.form == "menu-entries" ? "addEntry" : "addSource";
+        auto start = addStart_.find(key);
+        return start != addStart_.end() && get(key, screen) != start->second;
+    }
+    return screen.form == "menu-info" && edits_.isDirty();
 }
 
 void MenuProvider::discard(const Screen& screen)
 {
     if (screen.form == "menu-info") {
         edits_.reset();
+    }
+    if (screen.form == "menu-new") {
+        newKind_ = "menu";
+        newName_.clear();
+        newParent_.clear();
+        newSource_.clear();
+        newStart_.clear();
+    }
+    if (screen.form == "menu-medium") {
+        newFile_.clear();
+    }
+    if (screen.form == "menu-entries") {
+        addEntry_.clear();
+        addStart_.erase("addEntry");
+    }
+    if (screen.form == "menu-sources") {
+        addSource_.clear();
+        addStart_.erase("addSource");
     }
 }
 
@@ -1064,7 +1104,13 @@ Forms::Severity MenuProvider::severity(const std::string& key, const Screen& scr
 
 void MenuProvider::set(const std::string& key, const std::string& value, const Screen& screen)
 {
-    (void)screen;
+    if (screen.form == "menu-new" && (key == "newKind" || key == "newName" || key == "newParent" || key == "newSource")
+        && !newStart_.count(key)) {
+        newStart_[key] = get(key, screen);   // how it started, the first time it's set
+    }
+    if ((key == "addEntry" || key == "addSource") && !addStart_.count(key)) {
+        addStart_[key] = get(key, screen);
+    }
     if (key == "query") {
         query_ = value;
     }
@@ -1492,6 +1538,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
             result.replace = true;   // Back from the new menu skips the add form
             result.params["id"] = newName_;
             newName_.clear();
+            newStart_.clear();
         }
         return result;
     }
@@ -1500,6 +1547,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
         result = finish(editor.addMenuChild(idx, name, child), "menus");
         if (result.ok) {
             addEntry_.clear();
+            addStart_.erase("addEntry");
         }
         return result;
     }
@@ -1547,6 +1595,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
         result = finish(editor.addSubSource(idx, name, source), "menus");
         if (result.ok) {
             addSource_.clear();
+            addStart_.erase("addSource");
         }
         return result;
     }
@@ -1567,7 +1616,7 @@ Forms::Model::Result MenuProvider::runAction(const std::string& action, const Sc
                 }
             }
         }
-        const std::string savedMessage = "Saved. RetroFE shows it after it reloads, when you close Manage.";
+        const std::string savedMessage = "Saved. RetroFE reloads to show it.";
         EditResult all{ true, savedMessage, {} };
         for (const auto& [key, value] : changes) {
             EditResult edit = value.empty() ? editor.removeCollectionSetting(idx, r->name, key)

@@ -93,6 +93,7 @@ namespace Downloads
         std::string description;
         std::string version;            // the nightly build's date
         std::string installedVersion;   // "" if not installed
+        std::string launcherCreated;    // the launcher its install created, if it's recorded
         bool updateAvailable = false;   // a newer nightly
         uint32_t crc32 = 0;             // of the unpacked DLL, from libretro's list
         std::string url;
@@ -138,8 +139,11 @@ namespace Downloads
         // Installs or updates an entry (its package id, from list()):
         // downloads and checks it, installs it, creates its portable files and,
         // on a first install, its launcher (not RetroArch, whose launchers come
-        // with cores; not when a launcher of that name exists).
-        Outcome install(const std::string& id, const Progress& progress = {}, const std::atomic<bool>* stop = nullptr);
+        // with cores; not when a launcher of that name exists; not when
+        // makeLauncher is false, for Add a launcher, which makes its own).
+        // What's installed is recorded either way.
+        Outcome install(const std::string& id, const Progress& progress = {}, const std::atomic<bool>* stop = nullptr,
+                        bool makeLauncher = true);
 
         // Removes an entry's files and the launcher it created, unless the
         // launcher changed or a system or game uses it. Files the emulator
@@ -150,8 +154,10 @@ namespace Downloads
         // libretro's cores for a system ("" or "all" for every system), from
         // its list (cached, asked with If-Modified-Since). Needs RetroArch.
         CoreList cores(const std::string& system = "", const Progress& progress = {}, const std::atomic<bool>* stop = nullptr);
-        // core: e.g. genesis_plus_gx. Creates the launcher "RetroArch <core name>".
-        Outcome installCore(const std::string& core, const Progress& progress = {}, const std::atomic<bool>* stop = nullptr);
+        // core: e.g. genesis_plus_gx. Creates the launcher "RetroArch <core name>"
+        // unless makeLauncher is false.
+        Outcome installCore(const std::string& core, const Progress& progress = {}, const std::atomic<bool>* stop = nullptr,
+                            bool makeLauncher = true);
         Outcome removeCore(const std::string& core, const Progress& progress = {}, const std::atomic<bool>* stop = nullptr);
 
         // Finishes interrupted installs, or puts back what they changed.
@@ -164,8 +170,8 @@ namespace Downloads
 
     private:
         // mismatch: set when the download wasn't what the release list said (its SHA-256 or size)
-        Outcome installPackage(const Package& package, bool updating, const Progress& progress, const std::atomic<bool>* stop,
-                               bool* mismatch = nullptr);
+        Outcome installPackage(const Package& package, bool updating, bool makeLauncher, const Progress& progress,
+                               const std::atomic<bool>* stop, bool* mismatch = nullptr);
         Release checkOne(size_t entry, const std::map<std::string, Manifest>& installed, int64_t maxAge);
         void readCoreList(CoreList& list, std::vector<Package>& packages);
         std::string cacheFolder() const;

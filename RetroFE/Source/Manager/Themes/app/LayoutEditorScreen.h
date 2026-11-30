@@ -66,6 +66,7 @@ public:
     bool escape() override;
     bool askToLeave() override;
     std::string leaving() override;
+    bool backgroundWork() const override { return job_ != Job::None; }
     void discard() override;
     void setStatus(const std::string& message, bool isError, bool isInfo = false) override;
     bool takeBack() override;

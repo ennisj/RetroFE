@@ -32,7 +32,7 @@ bool Navigator::restore(const std::vector<Frame>& frames, const std::function<bo
 void Navigator::open(const std::string& form, const Forms::Params& params)
 {
     frames_.clear();
-    frames_.push_back(Frame{ form, params, {} });
+    frames_.push_back(Frame{ form, params, {}, {} });
 }
 
 void Navigator::push(const std::string& form, const Forms::Params& params, const Forms::Focus& leaving)
@@ -46,7 +46,7 @@ void Navigator::push(const std::string& form, const Forms::Params& params, const
     if (frames_.size() >= maxDepth && frames_.size() > 1) {
         frames_.erase(frames_.begin() + 1);
     }
-    frames_.push_back(Frame{ form, params, {} });
+    frames_.push_back(Frame{ form, params, {}, {} });
 }
 
 void Navigator::replace(const std::string& form, const Forms::Params& params)
@@ -56,7 +56,21 @@ void Navigator::replace(const std::string& form, const Forms::Params& params)
         return;
     }
     // The screen below keeps where the user was on it
-    frames_.back() = Frame{ form, params, {} };
+    frames_.back() = Frame{ form, params, {}, {} };
+}
+
+void Navigator::setTitle(const std::string& title)
+{
+    if (!frames_.empty()) {
+        frames_.back().title = title;
+    }
+}
+
+void Navigator::setTitle(size_t index, const std::string& title)
+{
+    if (index < frames_.size()) {
+        frames_[index].title = title;
+    }
 }
 
 bool Navigator::back()

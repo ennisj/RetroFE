@@ -21,6 +21,7 @@
 #include "FileDialog.h"
 #include "Setup.h"
 #include "Browser/BrowserProvider.h"
+#include "Emulators/Launchers.h"
 #include "Controls/app/PadInputs.h"
 #include "Themes/ThemeProvider.h"
 #include "Themes/app/ThemeEditorScreen.h"
@@ -43,6 +44,17 @@ namespace
 {
     // The form the Settings key opens
     constexpr const char* settingsForm = "settings";
+
+    // A screen opened as a picker (Forms::Picker): the binding it fills, and
+    // the value that binding had when it opened
+    constexpr const char* pickForParam = "pickFor";
+    constexpr const char* pickValueParam = "pickValue";
+
+    std::string paramOf(const Navigator::Frame& frame, const std::string& name)
+    {
+        auto found = frame.params.find(name);
+        return found == frame.params.end() ? "" : found->second;
+    }
 }
 
 ManagerUI::ManagerUI(Configuration& config, UserInput& input)
@@ -269,7 +281,23 @@ bool ManagerUI::push(const std::string& form, const Forms::Params& params)
         setStatus("This screen isn't available (" + form + "). Check the log for details.", Forms::StatusKind::Error);
         return false;
     }
-    nav_.push(form, params, widget_ ? widget_->focus() : view_.focus());
+    Forms::Params opened = params;
+    if (const Navigator::Frame* frame = nav_.current()) {
+        // Kept for the crumbs of the screens over it, as it reads now (a rename changes it)
+        const Forms::Form* shown = this->form(frame->form);
+        nav_.setTitle(shown ? Forms::title(*shown, model_) : frame->form);
+        auto pickFor = opened.find(pickForParam);
+        if (pickFor != opened.end() && pickFor->second == paramOf(*frame, pickForParam)) {
+            // Passed on from a picker (a link keeps its params): what it opens isn't one
+            opened.erase(pickForParam);
+            opened.erase(pickValueParam);
+        }
+        else if (pickFor != opened.end() && !pickFor->second.empty() && !opened.count(pickValueParam)) {
+            // Read now, on the screen whose field it is
+            opened[pickValueParam] = model_.get(pickFor->second);
+        }
+    }
+    nav_.push(form, opened, widget_ ? widget_->focus() : view_.focus());
     show();
     return true;
 }
@@ -343,6 +371,59 @@ bool ManagerUI::requestBack()
     return true;
 }
 
+void ManagerUI::backTo(size_t index)
+{
+    while (open_ && nav_.depth() > index + 1) {
+        if (!requestBack()) {
+            return;   // it says why; a second click leaves
+        }
+    }
+}
+
+bool ManagerUI::unsaved(bool everything)
+{
+    const std::vector<Navigator::Frame>& frames = nav_.frames();
+    for (auto frame = frames.rbegin(); frame != frames.rend(); ++frame) {
+        if (model_.unsaved(Manager::Screen{ frame->form, frame->params })) {
+            return true;
+        }
+        if (!everything) {
+            break;
+        }
+    }
+    return false;
+}
+
+bool ManagerUI::picking() const
+{
+    const Navigator::Frame* frame = nav_.current();
+    return frame && nav_.depth() > 1 && !paramOf(*frame, pickForParam).empty();
+}
+
+std::string ManagerUI::pickerMark(const Forms::Form* shown)
+{
+    return shown && !shown->marked.empty() ? model_.get(shown->marked) : "";
+}
+
+std::string ManagerUI::backLabel()
+{
+    const Navigator::Frame* frame = nav_.current();
+    const Forms::Form* shown = frame ? form(frame->form) : nullptr;
+    const bool closes = nav_.depth() <= 1;
+    return Forms::backLabel(shown ? shown->back : "", picking() || unsaved(closes), closes);
+}
+
+std::vector<std::string> ManagerUI::crumbs()
+{
+    std::vector<std::string> titles;
+    const std::vector<Navigator::Frame>& frames = nav_.frames();
+    for (size_t i = 0; i + 1 < frames.size(); i++) {
+        const Forms::Form* shown = frames[i].title.empty() ? form(frames[i].form) : nullptr;
+        titles.push_back(!frames[i].title.empty() ? frames[i].title : shown && !shown->title.empty() ? shown->title : frames[i].form);
+    }
+    return titles;
+}
+
 bool ManagerUI::requestClose(Manager::Leave how)
 {
     if (!mayLeave(true, how)) {
@@ -370,6 +451,7 @@ Manager::PendingChanges ManagerUI::pendingChanges() const
         pending.libraryFlag = library_->changesPending();
     }
     pending.reloadAsked = reloadWhenClosed_ || reloadRequested_;
+    pending.held = reloadHeld_;
     return pending;
 }
 
@@ -379,15 +461,43 @@ bool ManagerUI::reopenAfterReload()
     if (!context_ || locked_ || !afterReload_.takeReopen(screen)) {
         return false;
     }
-    // The hub as the first screen, so Back goes there from a deeper one
-    open("manage");
-    if (open_ && screen.form != "manage") {
-        push(screen.form, screen.params);
+    // Searches, filters and a form's choices as they were (Provider::saveView):
+    // after the refresh that opening Manage does, before the screens are shown
+    model_.refresh();
+    model_.restoreView(screen.providers);
+    refreshed_ = true;
+    restoredMessage_ = screen.message;
+    restoredKind_ = screen.kind;
+    if (!screen.frames.empty()) {
+        // The same screens as before the reload, at once; those whose record
+        // is gone are dropped once the library has been read again (update)
+        auto frames = screen.frames;
+        while (!frames.empty() && !nav_.restore(frames, [this](const Navigator::Frame& frame) { return form(frame.form) != nullptr; })) {
+            frames.pop_back();
+        }
+        if (!frames.empty()) show();
+        else open("manage");
+        checkRestored_ = open_ && library_;
+        // A row that's there only once the library is read (a game, a launcher)
+        // isn't there yet: where the user was is applied again then
+        if (checkRestored_ && nav_.current()) refocus_.arm(nav_.current()->focus);
     }
+    else {
+        open("manage");
+        if (open_ && screen.form != "manage") push(screen.form, screen.params);
+    }
+    refreshed_ = false;
     if (open_) {
-        setStatus(screen.message, Forms::StatusKind::Success);
+        setStatus(screen.message, screen.kind);
+        LOG_NOTICE("Manager", Manager::AfterReload::reopenedLine(afterReload_.reopened()) + " on " + nav_.current()->form);
+        if (!checkRestored_) finishRestore();
     }
     return open_;
+}
+
+void ManagerUI::finishRestore()
+{
+    LOG_NOTICE("Manager", Manager::AfterReload::restoredLine(afterReload_.reopened()));
 }
 
 void ManagerUI::show()
@@ -414,7 +524,7 @@ void ManagerUI::show()
     focusNext_ = true;
     open_ = true;
     if (!wasOpen) {
-        model_.refresh();
+        if (!refreshed_) model_.refresh();   // reopenAfterReload did, before restoring the view
         cursorWasShown_ = SDL_ShowCursor(SDL_QUERY);
         // Files may have changed since the last look (games added outside RetroFE)
         if (library_) {
@@ -426,6 +536,10 @@ void ManagerUI::show()
     const Forms::Form* shown = form(frame->form);
     if (shown) {
         Forms::applyDefaults(*shown, model_);
+    }
+    nav_.setTitle(shown ? Forms::title(*shown, model_) : frame->form);
+    if (picking()) {
+        view_.setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam), pickerMark(shown));
     }
 
     // A screen that draws itself (the theme editor) does so whatever formsRenderer says
@@ -560,6 +674,11 @@ bool ManagerUI::buildPage()
     widget_->setLetterControls(!letterUp.empty() && !letterDown.empty());
     widget_->setCanBrowse(true);   // the file browser, on every platform
     widget_->setBackCloses(nav_.depth() <= 1);
+    widget_->setBackLabel([this] { return backLabel(); });
+    widget_->setCrumbs(crumbs());
+    if (picking()) {
+        widget_->setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam), pickerMark(shown));
+    }
     page_ = page;
     page_->allocateGraphicsMemory();
     page_->start();
@@ -744,8 +863,68 @@ void ManagerUI::endCapture()
     navHeld_.fill(true);
 }
 
+void ManagerUI::notePress()
+{
+    lastInput_ = SDL_GetTicks();
+    // The user is somewhere now: the focus restored after a reload stays as they left it
+    refocus_.pressed();
+    // An error holds the automatic reload until the next press (or another screen) clears it
+    if (statusKind_ == Forms::StatusKind::Error && !status_.empty()) {
+        setStatus("", Forms::StatusKind::Success);
+    }
+}
+
+void ManagerUI::noteInput(const SDL_Event& e)
+{
+    // Every input counts for the quiet period before an automatic reload: keys,
+    // typing (the on-screen keyboard's clicks included), pads, the mouse, touch.
+    // Not a stick at rest, nor the pointer moving because RetroFE moved it.
+    const int deadZone = 16000;
+    switch (e.type) {
+    case SDL_KEYDOWN:
+    case SDL_TEXTINPUT:
+    case SDL_TEXTEDITING:
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEWHEEL:
+    case SDL_CONTROLLERBUTTONDOWN:
+    case SDL_JOYBUTTONDOWN:
+    case SDL_FINGERDOWN:
+        notePress();
+        break;
+    case SDL_JOYHATMOTION:
+        if (e.jhat.value != SDL_HAT_CENTERED) notePress();
+        else lastInput_ = SDL_GetTicks();
+        break;
+    case SDL_CONTROLLERAXISMOTION:
+        if (std::abs(static_cast<int>(e.caxis.value)) > deadZone) notePress();
+        break;
+    case SDL_JOYAXISMOTION:
+        if (std::abs(static_cast<int>(e.jaxis.value)) > deadZone) notePress();
+        break;
+    case SDL_MOUSEMOTION:
+        if ((e.motion.xrel || e.motion.yrel)
+            && (!SDL::hasWarped() || SDL_GetTicks() - SDL::lastWarp() >= Browser::MouseUse::warpQuietMs)) {
+            lastInput_ = SDL_GetTicks();
+        }
+        break;
+    case SDL_KEYUP:
+    case SDL_MOUSEBUTTONUP:
+    case SDL_CONTROLLERBUTTONUP:
+    case SDL_JOYBUTTONUP:
+    case SDL_FINGERUP:
+    case SDL_FINGERMOTION:
+        lastInput_ = SDL_GetTicks();
+        break;
+    default:
+        break;
+    }
+}
+
 bool ManagerUI::handleEvent(const SDL_Event& e)
 {
+    if (open_) {
+        noteInput(e);
+    }
     // Back from a game, the screens it was started from come back once the
     // library is read again, unless the user does something first
     if (launchReturn_) {
@@ -951,6 +1130,10 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
 
 void ManagerUI::navigate(const Controls& held, float now)
 {
+    // A control held down (a pad's direction scrolling a list) is input too, though it sends no new events
+    if (std::any_of(held.begin(), held.end(), [](bool down) { return down; })) {
+        lastInput_ = SDL_GetTicks();
+    }
     // A press before the screens a game was started from come back keeps the
     // user where they are (controls held since Manage opened don't count)
     for (size_t i = 0; launchReturn_ && i < held.size(); i++) {
@@ -1036,8 +1219,9 @@ void ManagerUI::navigate(const Controls& held, float now)
             handleKeyboardResult(keyboard_->navigate(nav));
             continue;
         }
-        // Back after a warning about leaving leaves; anything else and it warns again
-        if (nav != FormWidget::Nav::Back) {
+        // Back after a warning about leaving leaves (the back button's Select
+        // is Back); anything else and it warns again
+        if (nav != FormWidget::Nav::Back && !(nav == FormWidget::Nav::Select && widget_->backFocused())) {
             leave_.reset();
         }
         if (!widget_->navigate(nav)) {
@@ -1073,9 +1257,14 @@ void ManagerUI::update(float dt)
         auto opening = browserOpening_;
         std::lock_guard<std::mutex> lock(opening->mutex);
         if (opening->ready) {
-            if (form(Browser::formId)) {
-                nav_.push(Browser::formId, opening->places, widget_ ? widget_->focus() : Forms::Focus{});
-                if (!opening->folder.empty()) nav_.push(Browser::formId, opening->folder, {});
+            if (const Forms::Form* browser = form(Browser::formId)) {
+                nav_.push(Browser::formId, opening->places, widget_ ? widget_->focus() : view_.focus());
+                if (!opening->folder.empty()) {
+                    // The places list is never shown before the folder goes over it:
+                    // its crumb gets the title it would have ("Choose a folder")
+                    nav_.setTitle(model_.titleOf(*browser, Manager::Screen{ Browser::formId, opening->places }));
+                    nav_.push(Browser::formId, opening->folder, {});
+                }
                 show();
             }
             browserOpening_.reset();
@@ -1114,10 +1303,129 @@ void ManagerUI::update(float dt)
     else {
         view_.update(window_, model_);
     }
+    if (checkRestored_ && Manager::LaunchReturnWait::ready(library_ && library_->index(),
+        library_ && library_->status().state == Library::Indexer::State::Building)) {
+        checkRestored_ = false;
+        const bool dropped = dropMissingRecords();
+        if (auto focus = refocus_.take(!dropped)) {
+            // The same screen as restored, and the user hasn't pressed anything
+            // since: its rows are all there now, the focused one included
+            if (widget_) {
+                widget_->restoreFocus(*focus);
+            }
+            else if (!screen_) {
+                view_.reset(*focus);
+                const Navigator::Frame* frame = nav_.current();
+                if (frame && picking()) {
+                    view_.setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam), pickerMark(form(frame->form)));
+                }
+            }
+        }
+        refreshTitles();
+        finishRestore();
+    }
+    // Saved changes are applied (RetroFE reloads, and Manage comes back here)
+    // once nothing would be lost or cut short by it, and the user has paused
+    Manager::ReloadHold hold;
+    hold.pending = open_ && nav_.current() && pendingChanges().needsReloadOnClose();
+    hold.unsaved = unsaved(true) || (screen_ && !screen_->leaving().empty()) || (widget_ && widget_->isEditing())
+                || (!widget_ && !screen_ && view_.isEditing());
+    hold.busy = model_.backgroundWork() || (screen_ && screen_->backgroundWork()) || browserOpening_ || systemPick_
+             || launchReturn_ || capture_.state() != Manager::InputCapture::State::Idle
+             || (library_ && library_->status().state == Library::Indexer::State::Building);
+    hold.imguiScreen = screen_ != nullptr;
+    hold.problem = statusKind_ == Forms::StatusKind::Error && !status_.empty();
+    hold.interacting = widget_ ? widget_->dropdownOpen() || widget_->confirmationArmed()
+                               : !screen_ && (view_.dropdownOpen() || view_.confirmationArmed());
+    hold.sinceInputMs = SDL_GetTicks() - lastInput_;
+    if (hold.held() != reloadHeld_) {
+        reloadHeld_ = hold.held();
+        if (widget_) widget_->invalidate();   // the title's "2 changes waiting" comes or goes
+    }
+    if (hold.mayReloadNow()) {
+        auto frames = nav_.frames();
+        frames.back().focus = widget_ ? widget_->focus() : view_.focus();
+        const auto& current = frames.back();
+        // What the save said ("Created the launcher NES.") says it best once it
+        // has taken effect, as the note or success it was; else what the screen
+        // finished ("Copied 12 games..."); else how many changes were applied
+        std::string message = status_;
+        Forms::StatusKind kind = statusKind_;
+        if (message.empty()) {
+            message = model_.doneMessage(Manager::Screen{ current.form, current.params });
+            kind = Forms::StatusKind::Success;
+        }
+        if (message.empty()) message = Manager::PendingChanges::appliedText(pendingChanges().count());
+        afterReload_.reopen({ current.form, current.params, message, frames, model_.saveView(), kind });
+        close();
+    }
+}
+
+void ManagerUI::refreshTitles()
+{
+    // The titles kept for the crumbs were read before the save took effect:
+    // a bound one (a launcher's, a game's) reads again, as that screen's
+    const std::vector<Navigator::Frame>& frames = nav_.frames();
+    for (size_t i = 0; i + 1 < frames.size(); i++) {
+        const Forms::Form* shown = form(frames[i].form);
+        std::string title = shown ? model_.boundTitle(*shown, Manager::Screen{ frames[i].form, frames[i].params }) : "";
+        if (!title.empty()) nav_.setTitle(i, title);
+    }
+    if (widget_) widget_->setCrumbs(crumbs());
+}
+
+bool ManagerUI::dropMissingRecords()
+{
+    // A screen about a launcher, game or system that the saved change removed
+    // (or renamed away) goes, with those opened from it
+    auto index = library_ ? library_->index() : nullptr;
+    if (!index || !open_) {
+        return false;
+    }
+    auto exists = [&index](const Navigator::Frame& frame) {
+        if (frame.form == "emulator" || frame.form.compare(0, 9, "emulator-") == 0) {
+            Library::LauncherScope scope;
+            const std::string id = paramOf(frame, "id");
+            return id.empty() || frame.form == "emulator-new"
+                || (Emulators::parseScope(paramOf(frame, "scope"), scope) && index->findLauncher(scope, id) >= 0);
+        }
+        if (frame.form == "game" || frame.form.compare(0, 5, "game-") == 0) {
+            const std::string collection = paramOf(frame, "collection");
+            const std::string id = paramOf(frame, "id");
+            return id.empty() || index->findGame(collection, id) >= 0 || index->findHiddenGame(collection, id) >= 0;
+        }
+        if (frame.form == "system" || frame.form == "video" || frame.form.compare(0, 7, "system-") == 0
+            || frame.form.compare(0, 6, "video-") == 0) {
+            const std::string id = paramOf(frame, "id");
+            return id.empty() || index->findCollection(id) >= 0;
+        }
+        return true;
+    };
+    std::vector<Navigator::Frame> frames = nav_.frames();
+    auto missing = std::find_if(frames.begin(), frames.end(), [&](const Navigator::Frame& frame) { return !exists(frame); });
+    if (missing == frames.end()) {
+        return false;
+    }
+    frames.erase(missing, frames.end());
+    if (frames.empty()) {
+        open("manage");
+    }
+    else {
+        nav_.restore(frames, [](const Navigator::Frame&) { return true; });
+        show();
+    }
+    if (open_) {
+        setStatus(restoredMessage_, restoredKind_);
+    }
+    return true;
 }
 
 void ManagerUI::handleWidgetResults()
 {
+    if (auto crumb = widget_->takeCrumb()) {
+        backTo(*crumb);
+        return;   // any other result belonged to the screen left
+    }
     if (auto browse = widget_->takeBrowse()) {
         openBrowser(*browse);
     }
@@ -1134,6 +1442,10 @@ void ManagerUI::openBrowser(const FormWidget::Browse& browse)
     // Never the system's dialog from a press: the browser is a screen like the others
     Browser::Request request;
     request.bind = browse.bind;
+    if (browse.picks && picking()) {
+        // The file chosen is what this picker picks (applyPick then applies it)
+        request.bind = paramOf(*nav_.current(), pickForParam);
+    }
     request.folder = browse.folder;
     request.label = browse.title;
     request.filterName = browse.filterName;
@@ -1157,15 +1469,24 @@ void ManagerUI::openBrowser(const FormWidget::Browse& browse)
 
 void ManagerUI::applyPick(const Forms::Model::Result& result)
 {
-    // Back past the browser's screens to the field's, without asking (the
-    // browser has nothing to lose), and give the field its value there
-    bool moved = false;
-    while (nav_.depth() > 1 && nav_.current() && nav_.current()->form == Browser::formId) {
-        nav_.back();
-        moved = true;
+    if (!picking()) {
+        // Back past the browser's screens to the field's, without asking (the
+        // browser has nothing to lose), and give the field its value there
+        bool moved = false;
+        while (nav_.depth() > 1 && nav_.current() && nav_.current()->form == Browser::formId) {
+            nav_.back();
+            moved = true;
+        }
+        if (moved) {
+            show();
+        }
     }
-    if (moved) {
-        show();
+    if (picking() && result.pickFor == paramOf(*nav_.current(), pickForParam)) {
+        // A picker's Apply, or a file chosen for it (a file field with
+        // pick="yes"): back one screen, as Back would, to the field's
+        if (!requestBack()) {
+            return;   // it says why
+        }
     }
     const std::string before = model_.get(result.pickFor);
     model_.set(result.pickFor, result.pick);
@@ -1442,13 +1763,43 @@ void ManagerUI::drawWindow()
         ImGui::TextDisabled("%s", pending.c_str());
     }
 
-    bool backClicked = false;
-    if (shown) {
-        ImGui::PushID("form_back");
+    // The path to this screen, the screens before it as buttons going back
+    // there (for the mouse: keys and pads move through the form as before)
+    std::optional<size_t> crumbClicked;
+    std::vector<std::string> path = crumbs();
+    if (!path.empty()) {
+        const std::string current = shown ? Forms::title(*shown, model_) : frame->form;
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const float buttonPadding = ImGui::GetStyle().FramePadding.x * 2.0f;
+        std::vector<float> widths;
+        for (const std::string& crumb : path) {
+            widths.push_back(ImGui::CalcTextSize(crumb.c_str()).x + buttonPadding);
+        }
+        const float separator = ImGui::CalcTextSize(">").x + spacing * 2.0f;
+        Forms::CrumbFit fit = Forms::fitCrumbs(widths, ImGui::CalcTextSize(current.c_str()).x, separator,
+                                               ImGui::CalcTextSize("...").x, ImGui::GetContentRegionAvail().x);
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        backClicked = ImGui::Button(nav_.depth() <= 1 ? "Close" : "Back");
+        ImGui::AlignTextToFramePadding();
+        if (fit.ellipsis) {
+            ImGui::TextDisabled("... >");
+            ImGui::SameLine();
+        }
+        for (size_t i = fit.first; i < path.size(); i++) {
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::SmallButton(path[i].c_str())) {
+                crumbClicked = i;
+            }
+            ImGui::PopID();
+            ImGui::SameLine();
+            ImGui::TextDisabled(">");
+            ImGui::SameLine();
+        }
         ImGui::PopItemFlag();
-        ImGui::PopID();
+        ImGui::TextUnformatted(Forms::ellipsize(current, fit.title, [](const std::string& text) {
+            return ImGui::CalcTextSize(text.c_str()).x; }).c_str());
+    }
+
+    if (shown) {
         bool armed = view_.confirmationArmed();
         view_.draw(*shown, model_);
         if (!armed && view_.confirmationArmed() && ImGui::IsMouseReleased(0)) pointerClicks_.guard(SDL_GetTicks());
@@ -1470,37 +1821,49 @@ void ManagerUI::drawWindow()
         ImGui::PopStyleColor();
     }
 
+    // The bar: a picker's Apply, then the back button at the right end
     bool goBack = false;
+    bool apply = false;
     bool deeper = nav_.depth() > 1;
+    const bool picker = view_.picker().active();
+    const std::string backText = backLabel();
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("%s: Settings    Esc: %s", SDL_GetScancodeName(toggleKey_), deeper ? "back" : "close");
-    float closeWidth = ImGui::CalcTextSize("Close").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    float backWidth = ImGui::CalcTextSize("Back").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    if (deeper) {
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - closeWidth - backWidth - ImGui::GetStyle().ItemSpacing.x);
-        goBack = ImGui::Button("Back");
+    const float padding = ImGui::GetStyle().FramePadding.x * 2.0f;
+    float backWidth = ImGui::CalcTextSize(backText.c_str()).x + padding;
+    float applyWidth = picker ? ImGui::CalcTextSize("Apply").x + padding + ImGui::GetStyle().ItemSpacing.x : 0.0f;
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - backWidth - applyWidth);
+    if (picker) {
+        const std::string problem = view_.applyProblem();
+        ImGui::BeginDisabled(!problem.empty());
+        apply = ImGui::Button("Apply");
+        ImGui::EndDisabled();
+        if (!problem.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", problem.c_str());
+        }
         ImGui::SameLine();
     }
-    else {
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - closeWidth);
-    }
-    if (ImGui::Button("Close")) {
-        keepOpen = false;
-    }
+    goBack = ImGui::Button((backText + "###back").c_str());
 
     ImGui::End();
 
-    if (ImGui::IsMouseReleased(0) && keepOpen && !goBack && !backClicked) leave_.reset();
+    if (ImGui::IsMouseReleased(0) && keepOpen && !goBack && !crumbClicked) leave_.reset();
 
     // Navigating replaces the form being drawn, so only once the window is done
     if (!keepOpen) {
         requestClose();
     }
-    else if (goBack || backClicked) {
-        if ((!backClicked || !screen_ || !screen_->escape()) &&
-            (!backClicked || !view_.cancelConfirm())) requestBack();
+    else if (goBack) {
+        // As Escape: a question waiting for Yes is put away first
+        if (!view_.cancelConfirm()) requestBack();
+    }
+    else if (crumbClicked) {
+        backTo(*crumbClicked);
+    }
+    else if (apply) {
+        handleResult(view_.picker().apply());
     }
     else if (result) {
         handleResult(*result);

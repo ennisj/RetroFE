@@ -1161,9 +1161,7 @@ static Suite downloadsPlatforms("downloads on Linux and macOS", [] {
 
         s.model->setScreen("download-emulator", { { "id", "emulator-duckstation" } });
         checkEqual(s.model->get("download:canInstall"), "yes", "DuckStation can be installed");
-        checkEqual(s.confirmation("download-emulator", "download.install"),
-                   "Download DuckStation from github.com/stenzek/duckstation? RetroFE checks the published checksum, but not what it contains.",
-                   "the confirmation names the source");
+        checkEqual(s.confirmation("download-emulator", "download.install"), "", "install has no confirmation");
         check(contains(s.confirmation("download-emulator", "download.remove"), "stay in emulators/DuckStation"), "folders as Linux writes them");
         s.model->leaving(s.model->screen());
 

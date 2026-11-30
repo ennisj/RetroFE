@@ -21,12 +21,38 @@
 
 namespace Manager
 {
-    // Saved changes RetroFE shows only after it reloads (when Manage closes,
-    // or "Apply changes now" on the hub), for the "changes waiting" line on
-    // every Manage screen (info:pendingChanges). Unsaved edits on a screen
-    // don't count: they aren't changes yet.
-    //
-    // What counts as one change:
+    // When saved changes are applied by themselves (ManagerUI::update): RetroFE
+    // reloads and Manage comes back on the same screens. Each condition that
+    // holds the reload is one field, so each is tested on its own.
+    struct ReloadHold
+    {
+        // A reload starts once nothing has been pressed, moved, clicked or typed
+        // for this long, so quick repeated saves (moving a menu entry five
+        // places) give one reload, not five
+        static constexpr unsigned quietMs = 1500;
+
+        bool pending = false;       // saved changes wait (PendingChanges::needsReloadOnClose)
+        bool unsaved = false;       // a screen in the stack has unsaved edits, or text is being typed
+        bool busy = false;          // a download, copy, capture, file dialog or library read is running
+        bool imguiScreen = false;   // the theme or layout editor is open: its status and undo history would go
+        bool problem = false;       // an error is showing, until the next press or another screen clears it
+        bool interacting = false;   // a dropdown is open or a confirmation is armed
+        unsigned sinceInputMs = 0;  // since the last input of any kind
+
+        // Something other than the quiet period keeps the changes waiting: the
+        // title says "2 changes waiting" only then
+        bool held() const
+        {
+            return pending && (unsaved || busy || imguiScreen || problem || interacting);
+        }
+
+        bool mayReloadNow() const
+        {
+            return pending && !held() && sinceInputMs >= quietMs;
+        }
+    };
+
+    // What counts as one change waiting for the reload (unsaved edits do not):
     //   - each different thing the library was told changed
     //     (Indexer::changed("game metadata"), "systems: Arcade", ...): saving the
     //     same screen twice is still one change
@@ -37,6 +63,7 @@ namespace Manager
         std::vector<std::string> library;   // Indexer::pendingChanges()
         bool libraryFlag = false;           // Indexer::changesPending()
         bool reloadAsked = false;           // A reload was asked for or is queued
+        bool held = false;                  // something holds the automatic reload (ReloadHold::held)
 
         bool needsReloadOnClose() const
         {
@@ -58,18 +85,19 @@ namespace Manager
             return n + (reloadAsked ? 1 : 0);
         }
 
-        // "2 changes apply when you close Manage", or "" when there are none
+        // "2 changes waiting" while the reload is held, else "": the reload
+        // that comes by itself a moment after a save needs no word
         std::string text() const
         {
             size_t n = count();
-            if (n == 0) {
+            if (n == 0 || !held) {
                 return "";
             }
-            return n == 1 ? "1 change applies when you close Manage"
-                          : std::to_string(n) + " changes apply when you close Manage";
+            return n == 1 ? "1 change waiting"
+                          : std::to_string(n) + " changes waiting";
         }
 
-        // What the hub says once RetroFE is back after "Apply changes now"
+        // What the reopened screen says once RetroFE is back
         static std::string appliedText(size_t n)
         {
             return n == 1 ? "Applied 1 change." : "Applied " + std::to_string(n) + " changes.";

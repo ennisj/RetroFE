@@ -15,7 +15,8 @@
  */
 #pragma once
 
-#include "../Forms/Form.h"
+#include "Navigator.h"
+#include <map>
 #include <optional>
 #include <string>
 
@@ -25,9 +26,7 @@ namespace Manager
     // static, since RetroFE reloads by starting again; RetroFE polls it).
     // Kept free of SDL so the rules are tested:
     //
-    //   reopen()    Result::reload with open: once RetroFE is back up,
-    //               Manage opens on that form with the message ("Apply
-    //               changes now" returns to the hub)
+    //   reopen()    Once RetroFE is back up, open the saved stack and message
     //   reloading() the reload is starting: it's kept for the RetroFE
     //               that comes back up
     //   shutdown()  RetroFE is going away: dropped unless reloading()
@@ -39,7 +38,18 @@ namespace Manager
             std::string form;
             Forms::Params params;
             std::string message;
+            std::vector<Navigator::Frame> frames = {};
+            // Each provider's view (Provider::saveView: searches, filters, a form's choices)
+            std::map<std::string, Forms::Params> providers = {};
+            // How message is shown: a success or a note (an error holds the reload, so it never gets here)
+            Forms::StatusKind kind = Forms::StatusKind::Success;
         };
+
+        // What the log says when Manage is back after the nth reload, and when its
+        // screens have been checked against the library read again (the screenshot
+        // scripts in Scripts/test-build/screens wait for these)
+        static std::string reopenedLine(unsigned n) { return "Manage reopened (reload " + std::to_string(n) + ")"; }
+        static std::string restoredLine(unsigned n) { return "Manage's screens restored (reload " + std::to_string(n) + ")"; }
 
         void reopen(const Screen& screen) { reopen_ = screen; }
 
@@ -51,6 +61,7 @@ namespace Manager
             }
             screen = *reopen_;
             reopen_.reset();
+            ++reopened_;
             return true;
         }
 
@@ -74,8 +85,36 @@ namespace Manager
 
         bool hasReopen() const { return reopen_.has_value(); }
 
+        // How many times takeReopen gave a screen back, in this run of the program
+        unsigned reopened() const { return reopened_; }
+
     private:
         std::optional<Screen> reopen_;
         bool reloading_ = false;
+        unsigned reopened_ = 0;
+    };
+
+    // Where the user was on the screen restored after a reload, applied again
+    // once the library has been read: a results row (a game, a launcher) isn't
+    // there before, so focus fell to the first row. Not when the user pressed
+    // something since, nor when the restored screen is no longer the one shown.
+    class Refocus
+    {
+    public:
+        void arm(const Forms::Focus& focus) { focus_ = focus; }
+        void pressed() { focus_.reset(); }
+
+        // Once the library is read: the focus to apply, once
+        std::optional<Forms::Focus> take(bool sameScreen)
+        {
+            std::optional<Forms::Focus> focus = sameScreen ? focus_ : std::nullopt;
+            focus_.reset();
+            return focus;
+        }
+
+        bool armed() const { return focus_.has_value(); }
+
+    private:
+        std::optional<Forms::Focus> focus_;
     };
 }

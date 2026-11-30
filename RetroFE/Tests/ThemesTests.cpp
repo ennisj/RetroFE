@@ -403,6 +403,17 @@ static Test::Suite themes("themes", [] {
         Fixture f(root);
         f.model->setScreen("theme-new", {});
         checkEqual(f.model->get("theme:newName"), "New Theme 1", "a free name is suggested");
+        check(!f.model->unsaved(f.model->screen()), "as it started: nothing to lose");
+        f.model->set("theme:newOrientation", "portrait");
+        check(f.model->unsaved(f.model->screen()) && !f.model->leaving(f.model->screen()).empty(),
+              "another orientation: unsaved (it holds the reload), and leaving warns");
+        f.model->set("theme:newOrientation", "landscape");
+        check(!f.model->unsaved(f.model->screen()), "set back: no change");
+        f.model->set("theme:newName", "Mine");
+        check(f.model->unsaved(f.model->screen()), "another name");
+        f.model->discard(f.model->screen());
+        f.model->setScreen("theme-new", {});
+        check(!f.model->unsaved(f.model->screen()) && f.model->get("theme:newName") == "New Theme 1", "discarded: suggested again");
         f.model->set("theme:newName", "   ");
         check(!f.model->actionProblem("theme.create").empty(), "a blank name is refused");
         f.model->set("theme:newName", "My Theme");
@@ -423,6 +434,7 @@ static Test::Suite themes("themes", [] {
         check(edit.ok && edit.open == Themes::editorForm && edit.keepParams, "Edit opens the editor screen for this theme");
 
         f.model->setScreen("theme-new", {});
+        check(!f.model->unsaved(f.model->screen()), "after Create, the next one starts afresh, portrait kept as the start");
         f.model->set("theme:newName", "My Theme");
         Forms::Model::Result second = f.model->runAction("theme.create");
         check(second.ok && second.params["id"] == "My Theme 2", "a second theme with the same name gets a free folder");
@@ -454,7 +466,7 @@ static Test::Suite themes("themes", [] {
         check(f.model->actionProblem("theme.use").empty(), "now it can be used");
         Forms::Model::Result used = f.model->runAction("theme.use");
         check(used.ok && !used.reload, "use: " + used.message);
-        check(f.reloadRequested, "RetroFE reloads once the manager closes");
+        check(f.reloadRequested, "RetroFE reloads once nothing holds it");
         checkEqual(Themes::configuredLayout(root), "Mine", "settings.conf now names it");
         check(readFile(root + "/settings.conf").find("fullscreen = no") != std::string::npos, "other settings are kept");
         checkEqual(f.model->get("theme:isActive"), "yes", "it's the active one now");

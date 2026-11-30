@@ -205,7 +205,8 @@ Things to know:
   backup Manage kept); **Put back the default** only for a built-in default.
   Where a screen writes is a `<value label="Saved in" .../>` row with the
   path (from RetroFE's folder when it's inside it), never a note. A change
-  RetroFE has to load says "... after it reloads, when you close Manage".
+  RetroFE has to load says "RetroFE reloads to show it": the reload comes by
+  itself after the save (ManagerUI, `Manager::ReloadHold` in PendingChanges.h).
 - letterUp / letterDown jump through results by first letter
   (`Forms::letterJump`), on whatever rows the field holds: give a list worth
   jumping through a `limit` that covers it.
@@ -243,7 +244,11 @@ Things to know:
   (`Manager/LeaveWarning.h`), so a window close after a Back warning warns
   again; for a window close "leave again to " in the warning becomes "close
   the window again to quit and ", so word warnings "... Save them, or leave
-  again to discard them.".
+  again to discard them.". Override `unsaved(screen)` too, answering whether
+  `leaving(screen)` would warn now without doing anything else (no stopping
+  work there): it's asked whenever the screen is drawn, to label the back
+  button Cancel. Write `leaving()` from it, as the built-in providers do, so
+  the two can't disagree.
 - **Saving**: the convention for Save/Undo changes screens is in
   `Manager/EditBuffer.h`: `load()` in `enter()`, `get`/`set` through it,
   `isDirty` for `visibleWhen`/`enabledWhen`, `save` writes `changes()` and
@@ -293,6 +298,19 @@ Things to know:
   whatever the action needs in its name. **Picking for another screen's
   field**: `Result::pick` / `Result::pickFor` make the manager return past
   every screen of the current form and `set()` that binding there.
+  **A screen that picks** (a list of emulators or cores to choose one for a
+  field): open it with params `pickFor=<binding>` (and what the list needs)
+  and give its rows `Row::pick`, the value each one stands for. The manager
+  then marks rows on Select, adds Apply, and on Apply goes back and `set()`s
+  the binding to the marked value on the screen under it; the mark starts
+  on the binding's value (`pickValue`, read as the picker opens), or on the
+  row the form's `marked=` value names. A `<link pickFor="...">` opens one;
+  a `<file pick="yes">` on it picks the file the browser chose
+  (`ManagerUI::openBrowser` sends it to the picker's binding, and
+  `applyPick` goes back as Apply does). Rows that open a screen pass in
+  their params what that screen must know of the picker (the emulator
+  downloads' `forLauncher=yes`), since what a picker opens isn't one. The
+  rules are `Forms::Picker` (see [MANAGER.md](../MANAGER.md#screens-and-parameters)).
 - **Letter jump**: the letterUp and letterDown controls jump to the first
   row of the previous or next letter in every results list
   (`Forms::letterJump`: ASCII letters, case aside, everything else one `#`

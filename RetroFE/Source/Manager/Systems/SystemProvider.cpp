@@ -30,6 +30,7 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <system_error>
 
 namespace fs = std::filesystem;
@@ -556,11 +557,24 @@ unsigned SystemProvider::generation() const
 
 Forms::Params SystemProvider::saveView() const
 {
-    return {
+    Forms::Params view = {
         { "query", query_ },
         { "menu", menu_ },
         { "playlistQuery", playlistQuery_ }
     };
+    // Add a system after a reload (a launcher was installed from its "Download
+    // an emulator"): the launchers it knew of, so the one added since is chosen,
+    // and the one it chose by itself already. What the user set holds the
+    // reload instead (unsaved), so it's never needed here.
+    if (addLauncherIndex_ || addLauncherBaseline_) {
+        std::string ids;
+        for (const std::string& id : addLauncherIds_) ids += (ids.empty() ? "" : "\n") + id;
+        view["addLaunchers"] = ids;
+    }
+    if (auto chosen = add_.find("addLauncher"); chosen != add_.end()) {
+        view["addLauncher"] = chosen->second;
+    }
+    return view;
 }
 
 void SystemProvider::restoreView(const Forms::Params& state)
@@ -573,6 +587,18 @@ void SystemProvider::restoreView(const Forms::Params& state)
     }
     if (auto found = state.find("playlistQuery"); found != state.end()) {
         playlistQuery_ = found->second;
+    }
+    // Only into a provider that hasn't read the launchers itself (a new one)
+    if (auto found = state.find("addLaunchers"); found != state.end() && !addLauncherIndex_) {
+        addLauncherIds_.clear();
+        std::istringstream lines(found->second);
+        for (std::string id; std::getline(lines, id);) {
+            if (!id.empty()) addLauncherIds_.push_back(id);
+        }
+        addLauncherBaseline_ = true;
+    }
+    if (auto found = state.find("addLauncher"); found != state.end() && !add_.count("addLauncher")) {
+        add_["addLauncher"] = found->second;
     }
 }
 
@@ -612,6 +638,7 @@ void SystemProvider::enter(const Screen& screen)
         import_.stop(); updateImport();
         import_.reset();
         importFolder_.clear(); importSubfolders_ = true; importArtwork_ = true; importMetadata_ = true;
+        importCopied_ = false;
         importSystem_ = screen.param("id");
     }
     if (!videos_ && isForm(screen, "-add")) syncAddLaunchers();
@@ -716,15 +743,52 @@ std::map<std::string, std::string> SystemProvider::readInfo(const CollectionReco
 std::string SystemProvider::leaving(const Screen& screen)
 {
     if (isForm(screen, "-add-games")) { import_.stop(); updateImport(); }
-    Buffer* buffer = bufferFor(screen);
-    if (buffer && buffer != &playlistName_ && buffer->edits.isDirty()) {
-        return "You have unsaved changes. Save them, or leave again to discard them.";
+    return unsaved(screen) ? "You have unsaved changes. Save them, or leave again to discard them." : "";
+}
+
+bool SystemProvider::addStarted(const Screen& screen)
+{
+    // A field set back to what it showed is no change (as on Add a launcher)
+    for (const auto& [key, start] : addStart_) {
+        if (get(key, screen) != start.shown) return true;
     }
-    return "";
+    return false;
+}
+
+bool SystemProvider::unsaved(const Screen& screen)
+{
+    // Values a button would save that aren't in an edit buffer: a started
+    // form, a file chosen for a slot, a playlist name typed, a folder of games
+    // chosen and not yet copied. An automatic reload would start them afresh.
+    if (isForm(screen, "-add")) return addStarted(screen);
+    if (isForm(screen, "-medium")) return !mediaFile_.empty();
+    if (isForm(screen, "-playlists")) return !Utils::trimEnds(newPlaylist_).empty();
+    if (isForm(screen, "-add-games")) {
+        return !importFolder_.empty() && !importCopied_ && importSystem_ == screen.param("id");
+    }
+    Buffer* buffer = bufferFor(screen);
+    return buffer && buffer->edits.isDirty();
 }
 
 void SystemProvider::discard(const Screen& screen)
 {
+    if (isForm(screen, "-add")) {
+        for (const auto& [key, start] : addStart_) {
+            if (start.raw) add_[key] = *start.raw;
+            else add_.erase(key);
+        }
+        addStart_.clear();
+        addTyped_.clear();
+        suggestionIndex_.reset();   // suggested afresh for the launcher shown now
+    }
+    if (isForm(screen, "-medium")) mediaFile_.clear();
+    if (isForm(screen, "-playlists")) newPlaylist_.clear();
+    if (isForm(screen, "-add-games")) {
+        import_.stop(); updateImport();
+        import_.reset();
+        importFolder_.clear();
+        importCopied_ = false;
+    }
     if (Buffer* buffer = bufferFor(screen)) {
         buffer->edits.reset();
     }
@@ -1568,7 +1632,10 @@ void SystemProvider::set(const std::string& key, const std::string& value, const
     if (key == "importFrom" || key == "importSubfolders") {
         updateImport();
         if (import_.status().running && import_.status().copying) return;
-        if (key == "importFrom") importFolder_ = value;
+        if (key == "importFrom") {
+            if (value != importFolder_) importCopied_ = false;   // a new folder: nothing copied from it yet
+            importFolder_ = value;
+        }
         else importSubfolders_ = iequals(value, "yes") || iequals(value, "true");
         import_.start(importRequest(screen), false);
         return;
@@ -1599,7 +1666,16 @@ void SystemProvider::set(const std::string& key, const std::string& value, const
         return;
     }
     if (key.compare(0, 3, "add") == 0) {
+        // How each field started, the first time the user sets it (or it
+        // follows one they set, as a video player's arguments do)
+        auto remember = [&](const std::string& field) {
+            if (addStart_.count(field)) return;
+            auto raw = add_.find(field);
+            addStart_[field] = { get(field, screen), raw == add_.end() ? std::nullopt : std::optional<std::string>(raw->second) };
+        };
+        remember(key);
         if (key == "addProgram" && videos_) {
+            remember("addArguments");
             // A video player's usual arguments, unless the user typed their own
             std::string arguments = add_["addArguments"];
             if (arguments.empty() || arguments == "\"%ITEM_FILEPATH%\"" || arguments == playerArguments(add_["addProgram"])) {
@@ -1894,6 +1970,7 @@ Forms::Model::Result SystemProvider::runAction(const std::string& action, const 
     if (action == "copyGames") {
         updateImport();
         importSystem_ = screen.param("id");
+        importCopied_ = true;
         import_.start(importRequest(screen), true);
         result.ok = true;
         return result;
@@ -1956,7 +2033,7 @@ Forms::Model::Result SystemProvider::saveSettings(const Screen& screen)
     settings_.edits.commit();
     changed("settings of " + name);
     result.ok = true;
-    result.message = "Saved. RetroFE uses the new settings after it reloads, when you close Manage.";
+    result.message = "Saved. RetroFE reloads to use the new settings.";
     return result;
 }
 
@@ -1999,12 +2076,12 @@ Forms::Model::Result SystemProvider::saveLauncher(const Screen& screen)
     changed("playback of " + name);
     result.ok = true;
     if (here) {
-        result.message = "RetroFE plays " + name + "'s videos itself after it reloads, when you close Manage."
+        result.message = "Saved. RetroFE reloads, then plays " + name + "'s videos itself."
                        + std::string(launcher.empty() ? "" : " " + launcher + " is kept for when you choose the external player again.");
     }
     else {
         std::string player = launcher.empty() ? record(*idx, screen)->launcher.name : launcher;
-        result.message = name + "'s videos play with " + player + " after RetroFE reloads, when you close Manage." + note;
+        result.message = "Saved. RetroFE reloads, then " + name + "'s videos play with " + player + "." + note;
     }
     return result;
 }
@@ -2033,7 +2110,7 @@ Forms::Model::Result SystemProvider::saveInfo(const Screen& screen)
     info_.edits.commit();
     changed("info of " + name);
     result.ok = true;
-    result.message = "Saved in info.conf. RetroFE shows it after it reloads, when you close Manage.";
+    result.message = "Saved in info.conf. RetroFE reloads to show it.";
     if (movedList) {
         result.message += Forms::isTruthy(info_.edits.get("isVideo")) ? " It's listed under Videos now." : " It's listed under Systems now.";
     }
@@ -2149,8 +2226,8 @@ Forms::Model::Result SystemProvider::playlistAction(const std::string& action, c
             cycle.push_back(playlist);
             edit = services_.editor->setCollectionSetting(*idx, name, "cyclePlaylist", join(cycle, ","));
             if (edit.ok) {
-                edit.message = "Added " + playlist + " to " + name + "'s cyclePlaylist; RetroFE shows it after it reloads, when you close Manage"
-                             + (entries_.empty() ? ", once it has " + items_ + " in it." : ".");
+                edit.message = "Added " + playlist + " to " + name + "'s cyclePlaylist; "
+                             + (entries_.empty() ? "RetroFE shows it once it has " + items_ + " in it." : "RetroFE reloads to show it.");
             }
         }
         else {
@@ -2258,9 +2335,10 @@ void SystemProvider::syncAddLaunchers()
             added.push_back(def.id);
         }
     }
-    if (addLauncherIndex_ && added.size() == 1) add_["addLauncher"] = added.front();
+    if ((addLauncherIndex_ || addLauncherBaseline_) && added.size() == 1) add_["addLauncher"] = added.front();
     addLauncherIds_ = std::move(ids);
     addLauncherIndex_ = idx;
+    addLauncherBaseline_ = false;
 }
 
 void SystemProvider::suggestLauncher()
@@ -2503,6 +2581,7 @@ Forms::Model::Result SystemProvider::create()
     }
     changed("systems: " + name);
     addTyped_.clear();
+    addStart_.clear();
     suggestionIndex_.reset();
     for (const char* key : { "addName", "addFolder", "addProgram" }) {
         add_.erase(key);
@@ -2513,7 +2592,7 @@ Forms::Model::Result SystemProvider::create()
     result.replace = true;   // Back from the new system goes to the list, not the filled-in add form
     result.params = { { "id", name } };
     result.message = "Added " + name + " to " + menu + ". " + launcherNote
-                   + " RetroFE shows it after it reloads, when you close Manage.";
+                   + " RetroFE reloads to show it.";
     return result;
 }
 
@@ -2605,4 +2684,19 @@ void SystemProvider::updateImport()
     }
 }
 
+}
+
+bool Manager::SystemProvider::backgroundWork() const
+{
+    return import_.status().running;
+}
+
+std::string Manager::SystemProvider::doneMessage(const Screen& screen) const
+{
+    // Add games' result ("Copied 12 games...") is a note on its screen
+    const std::string suffix = "-add-games";
+    const bool addGames = screen.form.size() > suffix.size()
+        && screen.form.compare(screen.form.size() - suffix.size(), suffix.size(), suffix) == 0;
+    GameImport::Status status = import_.status();
+    return addGames && !status.running && status.changed ? status.message : "";
 }

@@ -263,9 +263,11 @@ static void runGamesTests()
         checkEqual(f.model.get("game:isMetadataDirty"), "yes", "dirty");
         checkEqual(f.model.get("game:metaStatus:year"), "Not saved yet.", "unsaved field");
         check(!f.model.leaving(screen).empty(), "leaving warns");
+        check(f.model.unsaved(screen), "unsaved, as leaving says");
         Forms::Model::Result saved = f.model.runAction("game.saveMetadata");
         check(saved.ok, "saved: " + saved.message);
         check(f.model.leaving(screen).empty(), "nothing unsaved");
+        check(!f.model.unsaved(screen), "nothing unsaved, as leaving says");
         std::string overrides = Test::readFile(Library::MetadataOverrides::fileFor(root, "Arcade"));
         check(overrides.find("<year>1982</year>") != std::string::npos && overrides.find("<genre>Maze</genre>") != std::string::npos,
               "kept in the override layer, trimmed");
@@ -391,9 +393,12 @@ static void runGamesTests()
         f.open("game-media-slot", { { "collection", "Arcade" }, { "id", "a" }, { "type", "logo" } });
         checkEqual(f.model.get("game:slot:status"), "Its own file", "own logo");
         checkEqual(f.model.get("game:slot:hasOriginal"), "no", "nothing changed yet");
+        check(!f.model.unsaved(f.model.screen()), "no file chosen: nothing to lose");
         f.model.set("game:slot:newFile", root + "/import/new.png");
+        check(f.model.unsaved(f.model.screen()), "a file chosen, not yet used: unsaved, so a reload waits for it");
         Forms::Model::Result replaced = f.model.runAction("game.replaceMedia");
         check(replaced.ok, "replaced: " + replaced.message);
+        check(!f.model.unsaved(f.model.screen()), "used: nothing left, so going back doesn't warn");
         check(replaced.back, "back to the media list, which shows the new picture");
         checkEqual(Test::readFile(root + "/collections/Arcade/medium_artwork/logo/a.png"), "new logo", "new file in place");
         checkEqual(f.model.get("game:slot:status"), "Still looking for its files...", "the slot is looked up again, on the worker");

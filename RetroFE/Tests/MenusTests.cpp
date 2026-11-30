@@ -236,7 +236,7 @@ static void runMenusTests()
         check(moved.ok, "moved: " + moved.message);
         checkEqual(rig.file("collections/Main/menu.txt"), "Arcade\r\n# comment\r\nConsoles\r\nFavs\r\nGhost\r\nnes\r\n",
                    "swapped; the comment and CRLFs stay");
-        check(rig.indexer->changesPending(), "RetroFE reloads when the manager closes");
+        check(rig.indexer->changesPending(), "RetroFE reloads once nothing holds it");
         rig.screen("menu-entry", { { "id", "Main" }, { "entry", "Arcade" } });
         checkEqual(rig.get("entryPosition"), "1 of 5", "the new position shows after the update");
         check(rig.exists("manage/backups/collections/Main/menu.txt"), "the original is kept");
@@ -358,6 +358,49 @@ static void runMenusTests()
         Library::Editor& editor = *rig.editor;
         auto index = rig.indexer->index();
         check(!editor.createMenu(*index, "Inside", "Arcade").ok, "a collection of games can't get menu entries");
+    });
+
+    run("menus: a started New menu, and an artwork file chosen, are unsaved: they hold the reload", [] {
+        Rig rig(makeInstall("menus-new-unsaved"));
+        auto unsaved = [&rig] { return rig.model->unsaved(rig.model->screen()); };
+        rig.screen("menu-new");
+        check(!unsaved(), "untouched");
+        rig.set("newParent", rig.get("newParent"));
+        rig.set("newKind", "merged");
+        rig.set("newKind", "menu");
+        check(!unsaved(), "choices set back to what they showed are no change");
+        rig.set("newName", "Retro");
+        check(unsaved() && !rig.model->leaving(rig.model->screen()).empty(), "a name typed: unsaved, and leaving warns");
+        rig.model->discard(rig.model->screen());
+        check(!unsaved() && rig.get("newName").empty() && rig.get("newKind") == "menu", "discarded: it starts afresh");
+        rig.set("newName", "Retro");
+        check(rig.run("create").ok, "made");
+        rig.screen("menu-new");
+        check(!unsaved(), "the next one starts afresh");
+
+        rig.screen("menu-medium", { { "id", "Main" }, { "type", "logo" } });
+        check(!unsaved(), "no file chosen");
+        rig.set("newFile", "/somewhere/logo.png");
+        check(unsaved(), "a file chosen, not yet used");
+        rig.model->discard(rig.model->screen());
+        check(!unsaved() && rig.get("newFile").empty(), "discarded");
+
+        // The collection chosen to add on Entries, not yet added: a draft (never view state)
+        rig.screen("menu-entries", { { "id", "Main" } });
+        const std::string first = rig.get("addEntry");
+        check(!unsaved(), "nothing chosen");
+        rig.set("addEntry", first);
+        check(!unsaved(), "the one it showed: no change");
+        auto addable = rig.model->options("menu:addable");
+        std::string other;
+        for (const auto& option : addable) if (option.first != first) { other = option.first; break; }
+        if (!other.empty()) {
+            rig.set("addEntry", other);
+            check(unsaved(), "another collection chosen, not yet added: unsaved, so a reload waits");
+            check(rig.run("addEntry").ok, "added");
+            check(!unsaved(), "added: nothing left to lose");
+        }
+        check(rig.model->saveView()["menu"].count("addEntry") == 0, "kept out of the view state");
     });
 
     run("menus: a top menu that doesn't exist yet", [] {
@@ -602,6 +645,7 @@ static void runMenusTests()
         rig.set("infoYear", "1999");
         checkEqual(rig.get("isDirty"), "yes", "dirty");
         check(!rig.model->leaving(rig.model->screen()).empty(), "leaving asks first");
+        check(rig.model->unsaved(rig.model->screen()), "unsaved, as leaving says");
         Forms::Model::Result saved = rig.run("save");
         check(saved.ok, "saved: " + saved.message);
         std::string info = rig.file("collections/Favs/info.conf");

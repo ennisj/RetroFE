@@ -393,6 +393,7 @@ static Test::Suite retroarch("retroarch", [] {
         f.model->set("retroarch:row:aspect", "2");
         checkEqual(f.model->get("retroarch:isDirty"), "yes", "unsaved");
         check(!f.model->leaving({ "game-retroarch", sonic }).empty(), "leaving warns about unsaved changes");
+        check(f.model->unsaved({ "game-retroarch", sonic }), "unsaved, as leaving says");
         auto result = f.model->runAction("retroarch.save");
         check(result.ok && contains(result.message, "sonic.cfg"), result.message);
         checkEqual(f.model->get("retroarch:isDirty"), "no", "saved");

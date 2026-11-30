@@ -343,6 +343,7 @@ static Test::Suite controlsSuite("controls", [] {
 
         f.model->setScreen("controls", {});
         check(!f.model->leaving({ "controls", {} }).empty(), "leaving with changes warns");
+        check(f.model->unsaved({ "controls", {} }), "unsaved, so the back button reads Cancel");
         checkEqual(f.model->actionProblem("control.save"), "", "can save now");
         Forms::Model::Result saved = f.model->runAction("control.save");
         check(saved.ok && contains(saved.message, "controls1.conf") && contains(saved.message, "controls.conf"), "saved: " + saved.message);
@@ -351,6 +352,7 @@ static Test::Suite controlsSuite("controls", [] {
         check(contains(readFile(root + "/controls.conf"), "select = Return,joyA,joyUnmappedButton0\r\n"), "select's default in controls.conf");
         checkEqual(f.model->get("control:isDirty"), "no", "nothing waiting");
         check(f.model->leaving({ "controls", {} }).empty(), "leaving is fine now");
+        check(!f.model->unsaved({ "controls", {} }), "nothing unsaved now");
 
         // Undo changes: they go, said as a neutral note (QA round 10, problem 5)
         f.model->setScreen("control", { { "id", "letterDown" } });

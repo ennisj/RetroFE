@@ -203,8 +203,12 @@ void ControlsProvider::enter(const Screen& screen)
 
 std::string ControlsProvider::leaving(const Screen& screen)
 {
-    return screen.form == listForm && edits_.isDirty()
-        ? "Your control changes aren't saved. Save them, or leave again to drop them." : "";
+    return unsaved(screen) ? "Your control changes aren't saved. Save them, or leave again to drop them." : "";
+}
+
+bool ControlsProvider::unsaved(const Screen& screen)
+{
+    return screen.form == listForm && edits_.isDirty();
 }
 
 void ControlsProvider::discard(const Screen& screen)

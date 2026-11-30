@@ -628,9 +628,11 @@ void runFormsTests()
         checkEqual(model.leaving(settings), "", "nothing changed: no warning");
         model.set("settings:hideMouse", "yes");
         check(!model.leaving(settings).empty(), "a changed setting warns");
+        check(model.unsaved(settings) && !model.unsaved(Manager::Screen{ "manage", {} }), "unsaved, as leaving says");
         checkEqual(model.leaving(Manager::Screen{ "manage", {} }), "", "other screens don't mind");
         model.discard(settings);
         checkEqual(model.leaving(settings), "", "dropped");
+        check(!model.unsaved(settings), "nothing unsaved once dropped");
         checkEqual(model.get("settings:hideMouse"), "no", "back to the saved value");
         checkEqual(readFile(root + "/settings.conf"), "hideMouse = no\n", "nothing was written");
     });

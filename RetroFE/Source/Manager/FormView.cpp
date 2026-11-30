@@ -62,7 +62,10 @@ void FormView::reset(const Forms::Focus& focus)
     initialFocus_ = true;
     form_ = nullptr;
     confirm_.cancel();
+    picker_.close();
+    shownPicks_.clear();
     editing_ = nullptr;
+    dropdownOpen_ = false;
     result_.reset();
     pictures_.recheck();
 }
@@ -101,7 +104,22 @@ void FormView::draw(const Forms::Form& form, Forms::Model& model)
         pictures_.recheck();
     }
     pictures_.beginFrame(2);
+    dropdownOpen_ = false;   // until a combo opens again below
     form_ = &form;
+    shownPicks_.clear();
+    // With no saved focus, a screen whose first rows say autofocus="no" opens on the first row after them
+    bool skips = std::any_of(form.fields.begin(), form.fields.end(), [](const Field& field) { return !field.autoFocus; });
+    if (initialFocus_ && initialField_ < 0 && skips && !Forms::findField(form, form.focus)) {
+        for (const auto& field : form.fields) {
+            if (!field.autoFocus || !Forms::isVisible(field, model) || !Forms::isEnabled(field, model)) continue;
+            if (field.type == FieldType::Button && !model.actionProblem(field.action).empty()) continue;
+            if (field.type == FieldType::Button || field.type == FieldType::Text || field.type == FieldType::Results) {
+                if (field.type == FieldType::Results && model.rows(field.bind, 1).items.empty()) continue;
+                initialField_ = Forms::fieldIndex(form, &field);
+                break;
+            }
+        }
+    }
     drawFields(form.fields, model);
     initialFocus_ = false;
 }
@@ -142,7 +160,13 @@ bool FormView::inputText(const Field& field, Forms::Model& model, float width)
     }
     if (ImGui::IsItemDeactivated() && editing_ == &field) {
         if (ImGui::IsItemDeactivatedAfterEdit()) {
-            model.set(field.bind, editBuffer_);
+            // On a picker, a file typed into "Add Custom Emulator" is picked, as a browsed one is
+            if (auto picked = picker_.typed(field, editBuffer_)) {
+                result_ = picked;
+            }
+            else {
+                model.set(field.bind, editBuffer_);
+            }
         }
         else if (field.live) {
             model.set(field.bind, editOriginal_);   // cancelled
@@ -174,7 +198,15 @@ void FormView::update(SDL_Window* window, Forms::Model& model)
     bool chosen = browse.folder
         ? FileDialog::pickFolder(window, browse.title, path)
         : FileDialog::pickFile(window, browse.title, browse.filterName, browse.pattern, path);
-    if (chosen) {
+    if (chosen && browse.picks && picker_.active()) {
+        // What the picker picks: the manager applies it on the screen under this one
+        Forms::Model::Result result;
+        result.ok = true;
+        result.pickFor = picker_.pickFor();
+        result.pick = path;
+        result_ = result;
+    }
+    else if (chosen) {
         model.set(browse.bind, path);
         pictures_.recheck();
     }
@@ -322,6 +354,7 @@ void FormView::drawField(const Field& field, Forms::Model& model)
         }
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::BeginCombo("##value", preview.c_str())) {
+            dropdownOpen_ = true;
             for (const auto& [optionValue, optionLabel] : options) {
                 bool selected = optionValue == value;
                 if (ImGui::Selectable(optionLabel.c_str(), selected)) {
@@ -432,11 +465,69 @@ void FormView::drawResults(const Field& field, Forms::Model& model)
         }
         return;
     }
+    for (const Forms::Row& row : rows.items) {
+        if (!row.pick.empty()) {
+            shownPicks_.push_back(row.pick);
+        }
+    }
     std::string note = Forms::rowsNote(rows);
     if (!note.empty()) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("%s", note.c_str());
         ImGui::PopTextWrapPos();
+    }
+
+    if (!field.columns.empty()) {
+        float gap = ImGui::GetStyle().CellPadding.x * 2.0f;
+        float labelNeed = 0.0f;
+        std::vector<float> needs(field.columns.size(), 0.0f);
+        for (size_t c = 0; c < needs.size(); ++c) needs[c] = textWidth(field.columns[c]);
+        for (const auto& row : rows.items) {
+            labelNeed = std::max(labelNeed, textWidth(row.label));
+            for (size_t c = 0; c < needs.size() && c < row.columns.size(); ++c)
+                needs[c] = std::max(needs[c], textWidth(row.columns[c]));
+        }
+        float available = ImGui::GetContentRegionAvail().x;
+        auto widths = Forms::columnWidths(labelNeed, needs, available, gap);
+        float height = (std::min<size_t>(rows.items.size(), 12) + 1) * ImGui::GetTextLineHeightWithSpacing();
+        if (ImGui::BeginTable("##resultsTable", static_cast<int>(widths.size()), ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit, ImVec2(0, height))) {
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, widths[0]);
+            for (size_t c = 0; c < field.columns.size(); ++c)
+                ImGui::TableSetupColumn(field.columns[c].c_str(), ImGuiTableColumnFlags_WidthFixed, widths[c + 1]);
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableHeadersRow();
+            for (size_t i = 0; i < rows.items.size(); ++i) {
+                const auto& row = rows.items[i];
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                const std::string mark = pickMark(row);
+                std::string label = mark + Forms::ellipsize(row.label, ImGui::GetContentRegionAvail().x - textWidth(mark), textWidth);
+                if (initialFocus_ && i == 0 && form_ && Forms::isEnabled(field, model)
+                    && (initialField_ >= 0 ? Forms::fieldAt(*form_, initialField_) == &field : Forms::fieldMatches(field, form_->focus)))
+                    ImGui::SetKeyboardFocusHere();
+                if (ImGui::Selectable((label + "##row").c_str(), picker_.isMarked(row.pick), ImGuiSelectableFlags_SpanAllColumns)) {
+                    // On a picker a row with a pick value is marked instead, for Apply to send back
+                    if (!picker_.mark(row.pick)) {
+                        if (!row.action.empty()) {
+                            if (model.actionProblem(row.action).empty()) result_ = model.runAction(row.action);
+                        } else open(field.open, Forms::rowParams(field, row), false);
+                    }
+                }
+                if (form_ && ImGui::IsItemFocused()) {
+                    focus_.field = Forms::fieldIndex(*form_, &field);
+                    focus_.item = row.id;
+                }
+                for (size_t c = 0; c < field.columns.size(); ++c) {
+                    ImGui::TableSetColumnIndex(static_cast<int>(c + 1));
+                    std::string value = c < row.columns.size() ? Forms::ellipsize(row.columns[c], ImGui::GetContentRegionAvail().x, textWidth) : "";
+                    severityText(c + 1 == field.columns.size() ? row.severity : Forms::Severity::None, value);
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        return;
     }
 
     // Only the rows in view are drawn
@@ -455,14 +546,19 @@ void FormView::drawResults(const Field& field, Forms::Model& model)
             // A row that stands for a screen to go to ends in the link marker
             std::string rowDetail = row.link ? (row.detail.empty() ? ">" : row.detail + "  >") : row.detail;
             float detailNeeds = rowDetail.empty() ? 0.0f : textWidth(rowDetail);
-            Forms::RowSplit split = Forms::splitRow(textWidth(row.label), detailNeeds, available, gap);
-            std::string label = Forms::ellipsize(row.label, split.label, textWidth);
+            const std::string mark = pickMark(row);
+            Forms::RowSplit split = Forms::splitRow(textWidth(mark + row.label), detailNeeds, available, gap);
+            std::string label = mark + Forms::ellipsize(row.label, split.label - textWidth(mark), textWidth);
             if (initialFocus_ && i == 0 && form_ && Forms::isEnabled(field, model)
                 && (initialField_ >= 0 ? Forms::fieldAt(*form_, initialField_) == &field
                                       : Forms::fieldMatches(field, form_->focus)))
                 ImGui::SetKeyboardFocusHere();
-            if (ImGui::Selectable((label + "##row").c_str())) {
-                if (!row.action.empty()) {
+            if (ImGui::Selectable((label + "##row").c_str(), picker_.isMarked(row.pick))) {
+                // On a picker a row with a pick value is marked instead, for Apply to send back
+                if (picker_.mark(row.pick)) {
+                    // nothing opens
+                }
+                else if (!row.action.empty()) {
                     if (model.actionProblem(row.action).empty()) {
                         result_ = model.runAction(row.action);
                     }
@@ -486,6 +582,12 @@ void FormView::drawResults(const Field& field, Forms::Model& model)
     ImGui::EndChild();
 }
 
+std::string FormView::pickMark(const Forms::Row& row) const
+{
+    // Rows that can be picked leave room for the mark of the one chosen
+    return !picker_.active() || row.pick.empty() ? "" : picker_.isMarked(row.pick) ? "* " : "   ";
+}
+
 void FormView::drawLink(const Field& field, Forms::Model& model)
 {
     float spacing = ImGui::GetStyle().ItemSpacing.x;
@@ -493,7 +595,7 @@ void FormView::drawLink(const Field& field, Forms::Model& model)
     std::string status = field.status.empty() ? "" : model.get(field.status);
     std::string label = Forms::ellipsize(field.label, (status.empty() ? right : labelWidth()) - spacing, textWidth);
     if (ImGui::Selectable((label + "##link").c_str())) {
-        open(field.open, {}, true);
+        open(field.open, field.pickFor.empty() ? Forms::Params{} : Forms::Params{ { "pickFor", field.pickFor } }, true);
     }
     if (form_ && ImGui::IsItemFocused()) focus_.field = Forms::fieldIndex(*form_, &field);
     // A link's help is a tooltip, so a list of links stays a list
@@ -553,6 +655,7 @@ void FormView::drawPath(const Field& field, Forms::Model& model, bool folder)
             browse.title = field.label;
             browse.filterName = field.filterName;
             browse.pattern = field.pattern;
+            browse.picks = field.picks;
             browse_ = browse;
         }
     }
