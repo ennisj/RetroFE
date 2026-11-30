@@ -483,7 +483,7 @@ From [UX-REVIEW.md](UX-REVIEW.md) section 6; the recommended option each time.
 - **Save stays per screen (M5) but is pinned** at the bottom of the panel,
   with a mapped button that jumps to it [saving when leaving a screen; live
   writes like One Saucier].
-- **"Apply changes now" on the Manage hub** (superseded in round 46d by automatic reload when safe), plus a "changes waiting"
+- **"Apply changes now" on the Manage hub** (replaced by M56: changes apply by themselves), plus a "changes waiting"
   indicator on every Manage screen, besides applying when Manage closes
   [only on close; a reload after every save].
 - **Manage gets a two-pane look in Aeon Nox:** the list on the left; help,
@@ -729,6 +729,51 @@ Made while building the design review (M22); the option not taken in brackets.
 - **Noticed, not fixed:** at 960x540 (the runner's screen is 1024x768) some
   thin characters drop out of small text on Home ("v deos", "Ted s"). It is
   probably the half-size window; check Home on the PC at full size.
+
+### M56. Round 46: tables, breadcrumbs, pickers, Add a launcher, changes at once — Decided (2026-11-29)
+Your UI notes 1–8 after testing round 45, and your answers to three questions.
+- **Lists can be tables** (`<results columns="Version|Status">`): Download an emulator and RetroArch
+  cores show Version and Status (Installed, Not installed, Needs update); Launchers shows Used by and
+  Status (Program missing, Windows only). "Global" and the program file left the Launchers list, as
+  every launcher in it was global or said so in brackets: a system's own launcher is listed as
+  "RetroArch (Nintendo SNES)" so same-named ones stay apart. Its screen still says where it's defined.
+- **"Last checked at"** shows the date and time; the help note at the top of Download an emulator is
+  gone. Errors from the check (offline, GitHub's hourly limit) still show as a note: Codex's patch had
+  dropped them with the old line.
+- **No confirmation or checksum warning on Install and Update** of emulators and cores (your answer:
+  both). The checksum result goes to the log. Remove keeps its question, since it deletes files.
+- **Breadcrumbs** replace the title: "Manage > Launchers > Add a launcher", earlier screens fainter
+  (`crumbAlpha`), dropped from the left with "... >" when long; clicking one goes back there, with the
+  usual leave warning.
+- **The back button is the last button of the bottom bar**, labelled for the screen: "Cancel" when
+  leaving drops edits or on a picker, "Close" on the first screen, else "Back"; a form can name it
+  (`back="Done"` on the game filters). Select on it is Back. Page Down still jumps to the first other
+  button, so Save stays one press away. On a screen with nothing to select, focus rests on it.
+- **Pickers** (your answer: Select marks, Apply returns): a screen opened with `pickFor` marks a row
+  with "*" on Select; Apply sets the value and goes back; Cancel leaves it unchanged. Generic, so any
+  list can pick for any field.
+- **Add a launcher picks its Emulator and Core**: "Download an emulator" is no longer a row of its own;
+  Emulator opens the download list as a picker, with "Add Custom Emulator" (the file browser) first;
+  Core is N/A unless the emulator is RetroArch and opens the cores list as a picker, with "Add Custom
+  Core" first (added so a RetroArch you installed yourself can still get a core). Installing from a
+  picker doesn't make a launcher of its own: the one being added is it. The RetroArch cores link is
+  hidden in picker mode. Edit launcher has the same rows.
+- **The "launcher hasn't been created yet" warning with Create greyed out:** a toggle switched on and
+  back off counted as an edit, because the draft didn't list every field's starting value. Fixed: only
+  values that differ from how the form started are unsaved. With the picker flow, choosing an emulator
+  now fills the program and arguments, which the old download row never did.
+- **Changes take effect at once** (your answer: reload by itself and come back): after a saved change
+  RetroFE reloads and Manage reopens on the same screen, with the same screens under it and the same
+  focus, saying "Applied.". It waits while any screen in the stack has unsaved edits, text is being
+  typed, or a download, Add games copy, input capture or library read is running. Screens whose
+  launcher, game or system is gone are dropped once the library has been read again (the restore
+  doesn't wait for it, so there's no freeze). "Apply changes now" is gone; closing Manage still applies
+  anything waiting.
+- **Smaller:** "Browse with Windows..." is the first row of the file browser but not focused first
+  (`autofocus="no"`); row text is inset from the highlight's edge (`textInset`); labels with nothing
+  beside them (hub links) use the whole row instead of being cut at the label column.
+- **How it was built:** Codex did 46a and 46d; it quit early on 46b and 46c, which Claude Opus built
+  in the worktree, tested in the worker.
 
 ### M55. Round 45: fixes from the review of rounds 42–44 — Decided (2026-11-29)
 An adversarial review (Claude Fable 5.1, your yes) of rounds 42–44; its findings checked against the
