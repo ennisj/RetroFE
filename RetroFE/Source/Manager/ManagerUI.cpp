@@ -489,7 +489,7 @@ bool ManagerUI::reopenAfterReload()
     refreshed_ = false;
     if (open_) {
         setStatus(screen.message, screen.kind);
-        LOG_INFO("Manager", Manager::AfterReload::reopenedLine(afterReload_.reopened()) + " on " + nav_.current()->form);
+        LOG_NOTICE("Manager", Manager::AfterReload::reopenedLine(afterReload_.reopened()) + " on " + nav_.current()->form);
         if (!checkRestored_) finishRestore();
     }
     return open_;
@@ -497,7 +497,7 @@ bool ManagerUI::reopenAfterReload()
 
 void ManagerUI::finishRestore()
 {
-    LOG_INFO("Manager", Manager::AfterReload::restoredLine(afterReload_.reopened()));
+    LOG_NOTICE("Manager", Manager::AfterReload::restoredLine(afterReload_.reopened()));
 }
 
 void ManagerUI::show()
