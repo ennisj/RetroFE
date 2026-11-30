@@ -764,7 +764,8 @@ Your UI notes 1–8 after testing round 45, and your answers to three questions.
   now fills the program and arguments, which the old download row never did.
 - **Changes take effect at once** (your answer: reload by itself and come back): after a saved change
   RetroFE reloads and Manage reopens on the same screen, with the same screens under it and the same
-  focus, saying "Applied.". It waits while any screen in the stack has unsaved edits, text is being
+  focus, with the message the save gave ("Created the launcher NES.", "Copied 12 games...") or
+  "Applied 2 changes.". It waits while any screen in the stack has unsaved edits, text is being
   typed, or a download, Add games copy, input capture or library read is running. Screens whose
   launcher, game or system is gone are dropped once the library has been read again (the restore
   doesn't wait for it, so there's no freeze). "Apply changes now" is gone; closing Manage still applies

@@ -140,7 +140,7 @@ Systems, Videos, Launchers and Themes.
   and focuses the first system link. The launcher link disappears once any global, collection
   or local launcher exists. The welcome and system link disappear once a system exists.
 - Saved changes that need a reload are applied automatically. Manage returns
-  to the same screen, breadcrumb trail and focus, with an Applied message.
+  to the same screen, breadcrumb trail and focus, with what the save said ("Created the launcher NES."), or "Applied 2 changes.".
   If a screen has unsaved edits or a job is running, the reload waits until
   those edits are saved or discarded and the job finishes. The title shows
   how many changes are waiting; closing Manage also applies them.

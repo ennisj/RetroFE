@@ -1231,8 +1231,11 @@ void ManagerUI::update(float dt)
         auto frames = nav_.frames();
         frames.back().focus = widget_ ? widget_->focus() : view_.focus();
         const auto& current = frames.back();
-        afterReload_.reopen({ current.form, current.params,
-            Manager::PendingChanges::appliedText(pendingChanges().count()), frames });
+        // What the save said ("Created the launcher NES.") says it best once
+        // it has taken effect; otherwise how many changes were applied
+        std::string message = statusKind_ == Forms::StatusKind::Success && !status_.empty()
+            ? status_ : Manager::PendingChanges::appliedText(pendingChanges().count());
+        afterReload_.reopen({ current.form, current.params, message, frames });
         close();
     }
 }
