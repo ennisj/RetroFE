@@ -86,6 +86,10 @@ namespace Manager
         // asked, newest first. Closing RetroFE's window rewords "leave again
         // to" as "close the window again to quit and" (LeaveWarning.h).
         virtual std::string leaving(const Screen& screen) { (void)screen; return ""; }
+        // Whether leaving(screen) would warn now, without its side effects
+        // (stopping work and the like): it labels the back button "Cancel".
+        // A provider that warns should override both, one from the other.
+        virtual bool unsaved(const Screen& screen) { (void)screen; return false; }
         virtual void discard(const Screen& screen) { (void)screen; }
 
         // Called every frame while the manager is open, for work done a bit at

@@ -141,6 +141,7 @@ namespace Forms
         std::string id;
         std::string title;
         std::string titleBind;    // model key whose value replaces the title when set
+        std::string back;         // the back button's label, when "Back" doesn't say it (see backLabel)
         std::string focus;        // field to focus when opened fresh
         std::vector<Field> fields;
     };
@@ -163,6 +164,10 @@ namespace Forms
         std::string action;   // when set, choosing the row runs this action instead of opening the field's form
         Severity severity = Severity::None;   // how detail is drawn, e.g. Warning for "Won't start"
         std::vector<std::string> columns = {};
+        // On a screen opened as a picker (see Picker): what choosing this row
+        // picks. Select marks the row instead of opening it; rows without one
+        // act as they always do (e.g. open a screen to install something first)
+        std::string pick = {};
     };
 
     struct Rows
@@ -273,6 +278,64 @@ namespace Forms
         };
         virtual Result runAction(const std::string& action) = 0;
     };
+
+    // A screen opened to pick a value for a field of the screen under it: its
+    // params name the binding (pickFor=emulator:newCore) and, set by the
+    // manager when it opens the screen unless the opener does, the value that
+    // binding had then (pickValue). Select on a results row with a pick value
+    // marks it; Apply gives the binding the marked value back on the screen
+    // under it; Back (labelled Cancel) leaves it as it was. The mark starts on
+    // the row of the value it has. Free of drawing, so both renderers share it.
+    class Picker
+    {
+    public:
+        void open(const std::string& pickFor, const std::string& current)
+        {
+            pickFor_ = pickFor;
+            current_ = current;
+            marked_ = current;
+        }
+        void close() { *this = Picker(); }
+        bool active() const { return !pickFor_.empty(); }
+
+        // Select on a row: marks it when it has a pick value (true); false
+        // when it hasn't, and the row acts as it would anywhere else
+        bool mark(const std::string& pick);
+        bool isMarked(const std::string& pick) const { return active() && !pick.empty() && pick == marked_; }
+        const std::string& marked() const { return marked_; }
+
+        // Why Apply can't run with these rows shown (their pick values): no
+        // row shown is marked, or the marked one is the value it has already.
+        // "" when it can.
+        std::string applyProblem(const std::vector<std::string>& shown) const;
+
+        // What Apply asks the manager to do (Result::pickFor and pick)
+        Model::Result apply() const;
+
+    private:
+        std::string pickFor_;
+        std::string current_;
+        std::string marked_;
+    };
+
+    // The label of the back button that ends a screen's bar: the form's back
+    // attribute when it has one; else Cancel when leaving drops something
+    // (unsaved edits the leave warning would ask about, or a picker's mark),
+    // Close when leaving closes Manage, and Back otherwise
+    std::string backLabel(const std::string& formBack, bool drops, bool closes);
+
+    // The title row's path, "Manage > Launchers > Add a launcher": which of
+    // the screens under the current one (crumbs, oldest first, as widths)
+    // fit in width with the title after them, separator (" > ") apart. Crumbs
+    // go from the left first, "... > " (ellipsis wide, then a separator) in
+    // their place; then that goes too and the title is cut short last.
+    struct CrumbFit
+    {
+        size_t first = 0;        // the first crumb shown; crumbs.size() for none
+        bool ellipsis = false;   // "... > " before it
+        float title = 0.0f;      // the width the title gets
+    };
+    CrumbFit fitCrumbs(const std::vector<float>& crumbs, float title, float separator, float ellipsis, float width);
 
     // How a status message is shown: a success (statusColor), a neutral
     // note when nothing happened or for a prompt (infoColor), an error (errorColor)

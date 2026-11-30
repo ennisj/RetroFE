@@ -62,6 +62,8 @@ void FormView::reset(const Forms::Focus& focus)
     initialFocus_ = true;
     form_ = nullptr;
     confirm_.cancel();
+    picker_.close();
+    shownPicks_.clear();
     editing_ = nullptr;
     result_.reset();
     pictures_.recheck();
@@ -102,6 +104,7 @@ void FormView::draw(const Forms::Form& form, Forms::Model& model)
     }
     pictures_.beginFrame(2);
     form_ = &form;
+    shownPicks_.clear();
     // With no saved focus, a screen whose first rows say autofocus="no" opens on the first row after them
     bool skips = std::any_of(form.fields.begin(), form.fields.end(), [](const Field& field) { return !field.autoFocus; });
     if (initialFocus_ && initialField_ < 0 && skips && !Forms::findField(form, form.focus)) {
@@ -445,6 +448,11 @@ void FormView::drawResults(const Field& field, Forms::Model& model)
         }
         return;
     }
+    for (const Forms::Row& row : rows.items) {
+        if (!row.pick.empty()) {
+            shownPicks_.push_back(row.pick);
+        }
+    }
     std::string note = Forms::rowsNote(rows);
     if (!note.empty()) {
         ImGui::PushTextWrapPos(0.0f);
@@ -476,14 +484,18 @@ void FormView::drawResults(const Field& field, Forms::Model& model)
                 ImGui::PushID(static_cast<int>(i));
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                std::string label = Forms::ellipsize(row.label, ImGui::GetContentRegionAvail().x, textWidth);
+                const std::string mark = pickMark(row);
+                std::string label = mark + Forms::ellipsize(row.label, ImGui::GetContentRegionAvail().x - textWidth(mark), textWidth);
                 if (initialFocus_ && i == 0 && form_ && Forms::isEnabled(field, model)
                     && (initialField_ >= 0 ? Forms::fieldAt(*form_, initialField_) == &field : Forms::fieldMatches(field, form_->focus)))
                     ImGui::SetKeyboardFocusHere();
-                if (ImGui::Selectable((label + "##row").c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) {
-                    if (!row.action.empty()) {
-                        if (model.actionProblem(row.action).empty()) result_ = model.runAction(row.action);
-                    } else open(field.open, Forms::rowParams(field, row), false);
+                if (ImGui::Selectable((label + "##row").c_str(), picker_.isMarked(row.pick), ImGuiSelectableFlags_SpanAllColumns)) {
+                    // On a picker a row with a pick value is marked instead, for Apply to send back
+                    if (!picker_.mark(row.pick)) {
+                        if (!row.action.empty()) {
+                            if (model.actionProblem(row.action).empty()) result_ = model.runAction(row.action);
+                        } else open(field.open, Forms::rowParams(field, row), false);
+                    }
                 }
                 if (form_ && ImGui::IsItemFocused()) {
                     focus_.field = Forms::fieldIndex(*form_, &field);
@@ -517,14 +529,19 @@ void FormView::drawResults(const Field& field, Forms::Model& model)
             // A row that stands for a screen to go to ends in the link marker
             std::string rowDetail = row.link ? (row.detail.empty() ? ">" : row.detail + "  >") : row.detail;
             float detailNeeds = rowDetail.empty() ? 0.0f : textWidth(rowDetail);
-            Forms::RowSplit split = Forms::splitRow(textWidth(row.label), detailNeeds, available, gap);
-            std::string label = Forms::ellipsize(row.label, split.label, textWidth);
+            const std::string mark = pickMark(row);
+            Forms::RowSplit split = Forms::splitRow(textWidth(mark + row.label), detailNeeds, available, gap);
+            std::string label = mark + Forms::ellipsize(row.label, split.label - textWidth(mark), textWidth);
             if (initialFocus_ && i == 0 && form_ && Forms::isEnabled(field, model)
                 && (initialField_ >= 0 ? Forms::fieldAt(*form_, initialField_) == &field
                                       : Forms::fieldMatches(field, form_->focus)))
                 ImGui::SetKeyboardFocusHere();
-            if (ImGui::Selectable((label + "##row").c_str())) {
-                if (!row.action.empty()) {
+            if (ImGui::Selectable((label + "##row").c_str(), picker_.isMarked(row.pick))) {
+                // On a picker a row with a pick value is marked instead, for Apply to send back
+                if (picker_.mark(row.pick)) {
+                    // nothing opens
+                }
+                else if (!row.action.empty()) {
                     if (model.actionProblem(row.action).empty()) {
                         result_ = model.runAction(row.action);
                     }
@@ -546,6 +563,12 @@ void FormView::drawResults(const Field& field, Forms::Model& model)
         }
     }
     ImGui::EndChild();
+}
+
+std::string FormView::pickMark(const Forms::Row& row) const
+{
+    // Rows that can be picked leave room for the mark of the one chosen
+    return !picker_.active() || row.pick.empty() ? "" : picker_.isMarked(row.pick) ? "* " : "   ";
 }
 
 void FormView::drawLink(const Field& field, Forms::Model& model)

@@ -377,12 +377,14 @@ void GameProvider::enter(const Screen& screen)
 
 std::string GameProvider::leaving(const Screen& screen)
 {
-    if ((screen.form == "game-metadata" && metadata_.isDirty())
+    return unsaved(screen) ? unsavedWarning : "";
+}
+
+bool GameProvider::unsaved(const Screen& screen)
+{
+    return (screen.form == "game-metadata" && metadata_.isDirty())
         || (screen.form == "game-launcher" && launcher_.isDirty())
-        || (screen.form == "game-description" && story_.isDirty())) {
-        return unsavedWarning;
-    }
-    return "";
+        || (screen.form == "game-description" && story_.isDirty());
 }
 
 void GameProvider::discard(const Screen& screen)

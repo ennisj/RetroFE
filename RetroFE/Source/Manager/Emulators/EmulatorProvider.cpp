@@ -314,10 +314,18 @@ void EmulatorProvider::enter(const Manager::Screen& screen)
 
 std::string EmulatorProvider::leaving(const Manager::Screen& screen)
 {
-    if (isEditForm(screen)) {
-        return edit_.isDirty() ? unsavedEditWarning : "";
+    if (!unsaved(screen)) {
+        return "";
     }
-    return isNewForm(screen) && draft_.isDirty() ? unsavedWarning : "";
+    return isEditForm(screen) ? unsavedEditWarning : unsavedWarning;
+}
+
+bool EmulatorProvider::unsaved(const Manager::Screen& screen)
+{
+    if (isEditForm(screen)) {
+        return edit_.isDirty();
+    }
+    return isNewForm(screen) && draft_.isDirty();
 }
 
 void EmulatorProvider::discard(const Manager::Screen& screen)

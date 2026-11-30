@@ -268,6 +268,64 @@ std::vector<const Field*> pinnedActions(const Form& form)
     return pinned;
 }
 
+bool Picker::mark(const std::string& pick)
+{
+    if (!active() || pick.empty()) {
+        return false;
+    }
+    marked_ = pick;
+    return true;
+}
+
+std::string Picker::applyProblem(const std::vector<std::string>& shown) const
+{
+    if (marked_.empty() || std::find(shown.begin(), shown.end(), marked_) == shown.end()) {
+        return "Choose one first.";
+    }
+    return marked_ == current_ ? "That's the one chosen now." : "";
+}
+
+Model::Result Picker::apply() const
+{
+    Model::Result result;
+    result.ok = true;
+    result.pickFor = pickFor_;
+    result.pick = marked_;
+    return result;
+}
+
+std::string backLabel(const std::string& formBack, bool drops, bool closes)
+{
+    if (!formBack.empty()) {
+        return formBack;
+    }
+    return drops ? "Cancel" : closes ? "Close" : "Back";
+}
+
+CrumbFit fitCrumbs(const std::vector<float>& crumbs, float title, float separator, float ellipsis, float width)
+{
+    CrumbFit fit;
+    width = std::max(0.0f, width);
+    float path = title;
+    for (float crumb : crumbs) {
+        path += crumb + separator;
+    }
+    while (fit.first < crumbs.size() && path > width) {
+        path -= crumbs[fit.first++] + separator;
+        if (!fit.ellipsis) {
+            fit.ellipsis = true;
+            path += ellipsis + separator;
+        }
+    }
+    if (path > width) {
+        // Not even "... > " fits beside the title: the title alone
+        fit.ellipsis = false;
+        path = title;
+    }
+    fit.title = std::max(0.0f, std::min(title, width - (path - title)));
+    return fit;
+}
+
 std::string title(const Form& form, Model& model)
 {
     if (!form.titleBind.empty()) {
@@ -403,6 +461,7 @@ std::unique_ptr<Form> parse(const std::string& xml, std::string& error)
     form->id = attribute(root, "id");
     form->title = attribute(root, "title");
     form->titleBind = attribute(root, "bind");
+    form->back = attribute(root, "back");
     form->focus = attribute(root, "focus");
     parseFields(root, form->fields, form->id);
     return form;

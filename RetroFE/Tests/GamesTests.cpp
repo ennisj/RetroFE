@@ -263,9 +263,11 @@ static void runGamesTests()
         checkEqual(f.model.get("game:isMetadataDirty"), "yes", "dirty");
         checkEqual(f.model.get("game:metaStatus:year"), "Not saved yet.", "unsaved field");
         check(!f.model.leaving(screen).empty(), "leaving warns");
+        check(f.model.unsaved(screen), "unsaved, as leaving says");
         Forms::Model::Result saved = f.model.runAction("game.saveMetadata");
         check(saved.ok, "saved: " + saved.message);
         check(f.model.leaving(screen).empty(), "nothing unsaved");
+        check(!f.model.unsaved(screen), "nothing unsaved, as leaving says");
         std::string overrides = Test::readFile(Library::MetadataOverrides::fileFor(root, "Arcade"));
         check(overrides.find("<year>1982</year>") != std::string::npos && overrides.find("<genre>Maze</genre>") != std::string::npos,
               "kept in the override layer, trimmed");

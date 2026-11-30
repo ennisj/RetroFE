@@ -14,10 +14,15 @@ key Down
 key Return
 wait 1
 shot hub-second-item
-# A mouse click on the "< Back" button at the left of the title row returns to the hub
-# 1920x1080 layout: padding is 38*0.6=22.8; title centre is
-# y=(84+22.8+56/2)/1080=0.125; Back starts at x=82.8, centre near 128/1920=0.067.
-click 0.067 0.125
+# A mouse click on the back button at the right end of the bar returns to the hub
+# (Aeon Nox, 1920x1080: form x=60 y=84 1170x942, fontSize 38, rowHeight 56).
+# Padding is 38*0.6=22.8, so the rows run from x=82.8 to 82.8+1170-45.6=1207.2 and
+# from y=106.8 for 942-45.6=896.4. Under the bar are the hints (56); the bar is
+# 38*0.45=17.1 plus one line of 56, so its line starts at 106.8+896.4-56-56=891.2
+# and its button box (from +56*0.08, 56*0.84 high) is centred at y=919.2/1080=0.851.
+# The back button ends at x=1207.2 and has 38*0.8=30.4 of padding at each side,
+# so x=1183 (0.616) is inside it whatever its label's width.
+click 0.616 0.851
 wait 1
 shot after-back-click
 expect-same first-start 0.03 0.10 0.64 0.15

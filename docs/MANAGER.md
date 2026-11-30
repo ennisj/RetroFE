@@ -57,7 +57,7 @@ back the default** returns a setting to RetroFE's built-in default. Where a
 screen writes is a **Saved in** row with the file or folder. Changes RetroFE
 has to load show "after it reloads, when you close Manage".
 
-**Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel scrolls three rows per notch (or scrolls the open dropdown); focus follows only when it would leave view. The form’s pinned Back button, the side Back button, or the Back hint returns. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks. On-screen keyboard keys can be clicked or tapped; clicking or tapping outside the keyboard finishes typing.
+**Mouse:** The pointer appears when the mouse is moved or a button is pressed. On layout-drawn screens, mouse buttons mapped to RetroFE controls act as those controls, and double clicks are ignored; on ImGui screens the mouse belongs to ImGui as before. Left-click a row or pinned button to focus and select it; a disabled entry can be focused to show its reason. Click a confirmation button again to confirm. The wheel scrolls three rows per notch (or scrolls the open dropdown); focus follows only when it would leave view. The back button at the right end of the bar, the mouse's side button, or the Back hint returns; a click on an earlier screen in the title row's path goes back to it. An unmapped X1 button goes Back. Hovering and unmapped right or middle clicks do nothing. Touch taps work like left clicks. On-screen keyboard keys can be clicked or tapped; clicking or tapping outside the keyboard finishes typing.
 
 **Settings** starts with **Controls** (see [Controls](#controls)), then
 Display (Fullscreen; **Monitor**, which sets `screenNum0` with a numbered display
@@ -803,9 +803,8 @@ The page places the form with a `<form>` element:
 | `onText`, `offText` | How switches read (default `On` / `Off`) |
 | `rowDetailColor`, `rowDetailAlpha` | Color and opacity of a result's detail on the right, and of a link's status and marker (default `fontColor` at 0.7) |
 | `linkMarker` | Text at the right of a link (default `>`; empty for none) |
-| `backButton` | Show the mouse and touch Back button (default yes; `no` hides it) |
-| `backText`, `closeText` | Button labels (default `< Back` and `< Close` on the first screen; layout fonts draw ASCII only) |
-| `backColor` | Button text color (default `fontColor` at `headerAlpha`) |
+| `backButton` | The back button at the end of the bar (default yes; `no` leaves it out, and Back, Escape and the hints still go back) |
+| `crumbAlpha` | Opacity of the earlier screens in the title row's path (default 0.6, in the title's color) |
 | `headerColor`, `headerAlpha` | Section headers and results' labels (default `fontColor` at 0.7) |
 | `separatorColor`, `separatorAlpha` | A thin line under section headers and between the rows of a results list (default alpha 0: none) |
 | `imageBackgroundColor`, `imageBackgroundAlpha` | Backing behind pictures and results' thumbnail boxes (default alpha 0: none) |
@@ -828,10 +827,27 @@ Text that doesn't fit its column ends in `...`; a result's detail gets the
 room it needs, up to about half the row when the name needs the rest. Long
 notes and values wrap, breaking long paths where they reach the edge.
 
+The **title row** at the top shows the path to the screen, e.g. "Manage >
+Launchers > Add a launcher": each screen's title (a bound one too, such as a
+launcher's name), the earlier ones fainter (`crumbAlpha`). When it doesn't
+fit, the oldest go first and "... >" stands in for them; the current title is
+cut short last. Clicking or tapping an earlier screen goes back to it, as
+pressing Back that many times would: a screen with unsaved changes stops it
+there with its warning, and a second click goes on. It stays in view while the
+rows scroll.
+
 From the bottom up, the form has the hints, the status line after an action,
 then the **pinned bar**: the form's first `<actions>` and any straight after it
 (see `pin` below), with a line over it (`separatorColor`). The rows scroll
-above it. Hints use one line. Letter jump is dropped first when space is
+above it. The bar always ends with the **back button**, at its right: it reads
+**Cancel** when leaving would drop unsaved changes (the ones the leave warning
+asks about), **Close** on the first screen, where it closes Manage, and
+**Back** otherwise; a form can name it with `back="..."` (Filters says
+Done). Pressing it is pressing Back, warning included. Up, Down, Left, Right
+and Page Down reach it like the bar's other buttons; Page Down goes to it only
+when the bar has nothing else, and Back, Escape and the mouse's side button go
+back without focusing it. On a screen with only notes, Left/Right still page
+them. Hints use one line. Letter jump is dropped first when space is
 short, then paging; the primary action and Back have priority. On note-only
 screens, Up/Down scroll the notes. Page Up/Down scroll a page when no row
 takes focus, including when focus is in a bar. Left/Right chooses the bar
@@ -878,7 +894,9 @@ panel beside the rows, as on Home.
 It follows the page's first `<form>`.
 
 Set `formsRenderer = imgui` in `settings.conf` to draw the screens with Dear
-ImGui instead, for example while developing.
+ImGui instead, for example while developing. They show the same path above
+the form, the earlier screens as small buttons, and end with Apply (on a
+picker) and the same back button.
 
 ### The on-screen keyboard
 
@@ -961,6 +979,9 @@ one with `layouts/<layout>/forms/<screen>.xml`:
 | `link` | Opens the screen `open` (a form id), with this screen's parameters; `status` is shown on the right; help appears in the help panel, or on the hint line when there is no panel (ImGui: a tooltip) |
 | `results` | Rows to choose from, e.g. games matching a search. Select opens the screen `open` for that row: its id as the parameter `param` (default `id`), plus whatever else the row needs to find its record. `limit` rows at most (default 200), with a note saying how many there are in all; `empty` is shown when there are none. Left/Right page through them, or with `jump="letter"` jump to the previous or next letter; letterUp/letterDown do that in any list. A row that stands for a screen to go to rather than a record ("Add a launcher called lr-stella2014", a system's "Games  622 games") is drawn with the link marker, like a `link`. With `columns="Version\|Status"` the list is a table: a header line with those names, then each row's label and its values in aligned columns (the provider fills `Row::columns`). Column positions are worked out from all the rows, so they don't move while scrolling; the label keeps at least 40% of the width and long text is cut with "...". The row's severity colours the last column, and `detail` isn't drawn. |
 
+On `<form>`, `back="Done"` names the back button at the end of the bar
+(default: Cancel, Close or Back, as above).
+
 Every field can have `label`, `hint` (shown while empty), `help` (shown
 under it, or in the help panel), `preview` (a value giving a picture's file,
 shown in the help panel while the field is focused), `status` (a value shown
@@ -990,9 +1011,25 @@ passes them on. A row opens only its own parameters, never the current
 screen's, so nothing carries over from an unrelated screen. Forms read them
 as `param:<name>`, e.g. `<value label="Id" bind="param:id"/>`.
 
+**Pickers.** A screen can be opened to choose a value for a field of the
+screen under it: open it with the parameter `pickFor` set to that field's
+binding (e.g. `pickFor=emulator:newCore`), plus whatever else its provider
+needs. Manage reads the binding's value as the picker opens (the parameter
+`pickValue`, unless the opener sets it) and drops both from what a link on
+the picker opens. On a picker, results rows that carry a pick value
+(`Row::pick`, set by the provider) are chosen rather than opened: Select or
+a click marks the row with `*` and keeps it highlighted. The mark starts on
+the row of the field's value. The bar gets **Apply** (primary), which sets
+the field to the marked row's value on the screen under the picker, as
+typing it would (not saved), and goes back there; it's dimmed until another
+row is marked. The back button reads **Cancel** and leaves the field as it
+was. Rows without a pick value act as anywhere else, e.g. open a screen to
+install something first. Both renderers do this.
+
 A screen with unsaved changes can ask before you leave it (Back, Escape,
-F10, the Close button, or closing RetroFE's window): it says so once, and
-leaving the same way again drops the changes. Each way of leaving gets its
+the back button, F10, the ImGui window's close button, or closing RetroFE's window): it says so once, and
+leaving the same way again drops the changes. A click on an earlier screen
+in the title row is leaving with Back. Each way of leaving gets its
 own warning first: after Back warned, F10 or a window close warns again
 rather than leaving, and a window close says that closing it again quits
 ("... or close the window again to quit and discard them."). Moving on the

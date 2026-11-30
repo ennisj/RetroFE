@@ -287,6 +287,123 @@ static Test::Suite renderingSuite("rendering", [] {
         check(edit.cursor == edit.text.size(), "End");
     });
 
+    run("the back button says what leaving does", [] {
+        checkEqual(Forms::backLabel("", false, false), "Back", "a screen under another");
+        checkEqual(Forms::backLabel("", false, true), "Close", "the first screen: leaving closes Manage");
+        checkEqual(Forms::backLabel("", true, false), "Cancel", "unsaved edits, or a picker's mark");
+        checkEqual(Forms::backLabel("", true, true), "Cancel", "dropping something wins over closing");
+        checkEqual(Forms::backLabel("Done", true, true), "Done", "the form's back attribute wins");
+        std::string error;
+        auto form = Forms::parse(R"(<form id="t" title="T" back="Keep these"/>)", error);
+        check(form && form->back == "Keep these", "back= parses: " + error);
+        form = Forms::parse(R"(<form id="t" title="T"/>)", error);
+        check(form && form->back.empty(), "no back= by default");
+        form = Forms::parse(Forms::builtinForm("games-filters"), error);
+        check(form && form->back == "Done", "the filters apply as they change: Done");
+    });
+
+    run("crumbs drop from the left, then the title is cut short", [] {
+        // "Manage" 60, "Launchers" 90, the title 120, " > " 30, "..." 30
+        const std::vector<float> crumbs = { 60, 90 };
+        Forms::CrumbFit fit = Forms::fitCrumbs(crumbs, 120, 30, 30, 400);
+        check(fit.first == 0 && !fit.ellipsis && fit.title == 120, "all of it fits");
+        fit = Forms::fitCrumbs(crumbs, 120, 30, 30, 330);
+        check(fit.first == 0 && !fit.ellipsis && fit.title == 120, "exactly fits");
+        fit = Forms::fitCrumbs(crumbs, 120, 30, 30, 300);
+        check(fit.first == 1 && fit.ellipsis && fit.title == 120, "the oldest goes, \"... >\" in its place");
+        fit = Forms::fitCrumbs(crumbs, 120, 30, 30, 200);
+        check(fit.first == 2 && fit.ellipsis && fit.title == 120, "every crumb goes before the title is cut");
+        fit = Forms::fitCrumbs(crumbs, 120, 30, 30, 150);
+        check(fit.first == 2 && !fit.ellipsis && fit.title == 120, "then \"... >\" goes, leaving the title whole");
+        fit = Forms::fitCrumbs(crumbs, 120, 30, 30, 100);
+        check(fit.first == 2 && !fit.ellipsis && fit.title == 100, "the title is cut short last");
+        fit = Forms::fitCrumbs({}, 120, 30, 30, 50);
+        check(fit.first == 0 && !fit.ellipsis && fit.title == 50, "no crumbs: the title as before");
+        fit = Forms::fitCrumbs(crumbs, 120, 30, 30, -5);
+        check(fit.title == 0, "no room at all");
+    });
+
+    run("the screens keep their titles for the crumbs", [] {
+        Navigator nav;
+        nav.open("manage");
+        nav.setTitle("Manage");
+        nav.push("emulator", { { "id", "snes" } }, {});
+        nav.setTitle("Snes9x");   // a bound title, read while it was shown
+        nav.push("emulator-edit", { { "id", "snes" } }, {});
+        check(nav.frames().size() == 3 && nav.frames()[0].title == "Manage" && nav.frames()[1].title == "Snes9x",
+              "each screen under the current one keeps its title");
+        check(nav.frames()[2].title.empty(), "a new screen has none until it's shown");
+        nav.replace("emulator-users", {});
+        check(nav.current()->title.empty() && nav.frames()[1].title == "Snes9x", "a replaced screen starts afresh");
+        check(nav.back() && nav.current()->title == "Snes9x", "Back keeps the titles");
+    });
+
+    run("a picker marks a row, and Apply gives back what it marked", [] {
+        // A test form opened as a picker for emulator:core: its rows are cores
+        // to choose, and one to install another first (no pick: it opens)
+        class Cores : public Forms::Model
+        {
+        public:
+            std::string get(const std::string&) override { return ""; }
+            void set(const std::string&, const std::string&) override {}
+            void setDefault(const std::string&, const std::string&) override {}
+            std::vector<std::string> list(const std::string&) override { return {}; }
+            Forms::Rows rows(const std::string& key, size_t) override
+            {
+                Forms::Rows rows;
+                if (key != "test:cores") return rows;
+                rows.items.resize(3);
+                rows.items[0].id = "snes9x";
+                rows.items[0].pick = "snes9x_libretro";
+                rows.items[1].id = "bsnes";
+                rows.items[1].pick = "bsnes_libretro";
+                rows.items[2].id = "install";
+                rows.items[2].link = true;
+                rows.total = 3;
+                return rows;
+            }
+            std::vector<std::pair<std::string, std::string>> options(const std::string&) override { return {}; }
+            std::string actionProblem(const std::string&) override { return ""; }
+            Result runAction(const std::string&) override { return {}; }
+        } model;
+        std::string error;
+        auto form = Forms::parse(R"(<form id="test-cores" title="Core"><results bind="test:cores" open="test-install"/></form>)", error);
+        check(form && form->fields.size() == 1, "the test form parses: " + error);
+        if (!form || form->fields.empty()) return;
+        std::vector<std::string> shown;
+        for (const Forms::Row& row : model.rows(form->fields[0].bind, 200).items) {
+            if (!row.pick.empty()) shown.push_back(row.pick);
+        }
+
+        Forms::Picker none;
+        check(!none.active() && !none.mark("snes9x_libretro"), "not a picker: rows open as before");
+
+        Forms::Picker picker;
+        picker.open("emulator:core", "snes9x_libretro");
+        check(picker.active() && picker.isMarked("snes9x_libretro"), "the mark starts on the current value's row");
+        checkEqual(picker.applyProblem(shown), "That's the one chosen now.", "Apply waits for another choice");
+        check(!picker.mark(""), "a row without a pick isn't marked: it opens its screen");
+        check(picker.isMarked("snes9x_libretro"), "and the mark stays");
+        check(picker.mark("bsnes_libretro") && picker.isMarked("bsnes_libretro") && !picker.isMarked("snes9x_libretro"),
+              "Select marks another");
+        checkEqual(picker.applyProblem(shown), "", "Apply can run");
+        Forms::Model::Result applied = picker.apply();
+        check(applied.ok && applied.pickFor == "emulator:core" && applied.pick == "bsnes_libretro",
+              "Apply sets the binding to the marked value");
+        checkEqual(picker.applyProblem({ "snes9x_libretro" }), "Choose one first.", "a marked row no longer listed can't be applied");
+        picker.mark("snes9x_libretro");
+        checkEqual(picker.applyProblem(shown), "That's the one chosen now.", "marking the current value again: nothing to apply");
+
+        Forms::Picker fresh;
+        fresh.open("emulator:core", "");
+        check(!fresh.isMarked("") && fresh.marked().empty(), "nothing chosen yet: nothing marked");
+        checkEqual(fresh.applyProblem(shown), "Choose one first.", "Apply waits for a mark");
+        fresh.open("emulator:core", "mame_libretro");
+        checkEqual(fresh.applyProblem(shown), "Choose one first.", "a current value no row has: nothing marked");
+        fresh.close();
+        check(!fresh.active(), "closed");
+    });
+
     run("FileStamp tells when a file was replaced under the same name", [] {
         std::string root = Test::makeRoot("filestamp");
         std::string path = root + "/logo.png";

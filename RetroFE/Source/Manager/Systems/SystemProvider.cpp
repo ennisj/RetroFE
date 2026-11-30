@@ -716,11 +716,13 @@ std::map<std::string, std::string> SystemProvider::readInfo(const CollectionReco
 std::string SystemProvider::leaving(const Screen& screen)
 {
     if (isForm(screen, "-add-games")) { import_.stop(); updateImport(); }
+    return unsaved(screen) ? "You have unsaved changes. Save them, or leave again to discard them." : "";
+}
+
+bool SystemProvider::unsaved(const Screen& screen)
+{
     Buffer* buffer = bufferFor(screen);
-    if (buffer && buffer != &playlistName_ && buffer->edits.isDirty()) {
-        return "You have unsaved changes. Save them, or leave again to discard them.";
-    }
-    return "";
+    return buffer && buffer != &playlistName_ && buffer->edits.isDirty();
 }
 
 void SystemProvider::discard(const Screen& screen)

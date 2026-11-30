@@ -21,6 +21,7 @@
 #include "../../Forms/Form.h"
 #include <SDL2/SDL.h>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -51,6 +52,9 @@ class Image;
 // list by first letter; Select edits text, picks a folder or file, presses a
 // button, or opens a link or result; Back leaves.
 //
+// The title row shows the path of screens to this one ("Manage > Launchers >
+// Add a launcher"); clicking an earlier one goes back to it (takeCrumb).
+//
 // While a one-line text field is edited on a real keyboard, Left/Right, Home,
 // End and Delete move and delete in the text too.
 //
@@ -62,6 +66,9 @@ class Image;
 // to it from anywhere (preferring a button that can run without confirming),
 // remembering the row for Page Up to return to;
 // without a bar they move a page. pinActions="no" keeps the actions in place.
+// The bar always ends with a back button at its right (setBackLabel says
+// what it reads; backButton="no" leaves it out): Select on it is Back.
+// On a screen opened as a picker (setPicker), the bar has Apply before it.
 //
 // Statuses, values, notes and results' details the model gives a severity
 // (Forms::Severity) are drawn in successColor, warningColor or errorColor.
@@ -101,8 +108,8 @@ public:
         float disabledAlpha = 0.35f;
         float rowDetailAlpha = 0.7f;        // a result's detail, and a link's status and marker
         std::string linkMarker = ">";       // at the right of a link
-        bool showBackButton = true;
-        std::string backText = "< Back", closeText = "< Close";
+        bool showBackButton = true;         // the back button at the end of the bar
+        float crumbAlpha = 0.6f;            // the screens before this one in the title row
         float headerAlpha = 0.7f;           // section headers (headerColor)
         SDL_Color pickerBackground{ 16, 24, 32, 255 };
         float pickerBackgroundAlpha = 0.96f;
@@ -134,7 +141,6 @@ public:
     enum class FontRole
     {
         Detail,   // rowDetailColor: results' details, links' status and marker
-        Back,     // backColor
         Header,   // headerColor: section headers
         Status,   // statusColor: the status line after an action that did something
         Info,     // infoColor: the status line when nothing happened (cancelled, undone), and prompts
@@ -188,6 +194,21 @@ public:
 
     // Whether Back closes the manager or returns to the previous screen, for the hints
     void setBackCloses(bool closes) { backCloses_ = closes; }
+
+    // What the back button reads (Forms::backLabel), asked whenever the screen is rebuilt
+    void setBackLabel(std::function<std::string()> label) { backLabel_ = std::move(label); stale_ = true; }
+
+    // The titles of the screens under this one, oldest first, for the title row
+    void setCrumbs(std::vector<std::string> crumbs) { crumbs_ = std::move(crumbs); stale_ = true; }
+
+    // A crumb was clicked: the screen to go back to (its place in the stack, 0 first), once
+    std::optional<size_t> takeCrumb();
+
+    // The screen was opened to pick a value for pickFor (Forms::Picker); call after bind()
+    void setPicker(const std::string& pickFor, const std::string& current);
+
+    // Select now would press the back button (so it's Back, not a move on the screen)
+    bool backFocused() const;
 
     // A help panel draws help() (PageBuilder sets this for a page with a
     // <formHelp>): fields' help and the form's pictures go there, not in the rows
@@ -273,6 +294,7 @@ private:
         int line = 0;           // Field, TextLine of a multi-line text: which of its rows
         bool thumbnail = false; // Item: leave room for thumbnails in this list
         bool link = false;      // Item: drawn with the link marker (Forms::Row::link)
+        std::string pick;       // Item: what choosing it picks on a picker (Forms::Row::pick)
         bool focusable = false;
         bool enabled = true;
         bool indent = false;    // notes under a field line up with its value
@@ -323,6 +345,7 @@ private:
     std::vector<bool> focusableRows() const;
     bool barCanFocus() const;
     int barTargetIndex() const;
+    bool barOnlyBack() const;   // the back button is all the bar has that takes focus
     void pageResults(int direction);
     void jumpLetter(int direction);
     void activate(const Row& row);
@@ -354,7 +377,6 @@ private:
     WidgetPainter painter_;
     Style style_;
     FontManager* detailFont_ = nullptr;
-    FontManager* backFont_ = nullptr;
     FontManager* headerFont_ = nullptr;
     FontManager* statusFont_ = nullptr;
     FontManager* infoFont_ = nullptr;
@@ -365,7 +387,14 @@ private:
     Forms::Model* model_ = nullptr;
 
     std::vector<const Forms::Field*> pinned_;   // the form's pinned <actions> (Forms::pinnedActions)
-    std::vector<BarButton> bar_;                // their buttons shown now
+    std::vector<BarButton> bar_;                // their buttons shown now, then Apply and the back button
+    Forms::Field backField_;                    // the back button's, and a picker's Apply's (not the form's)
+    Forms::Field applyField_;
+    std::function<std::string()> backLabel_;
+    std::vector<std::string> crumbs_;
+    std::optional<size_t> crumb_;
+    Forms::Picker picker_;
+    std::vector<std::string> shownPicks_;       // the pick values of the rows shown, for Apply
     int barFocus_ = -1;                         // the focused one, or -1 when focus is in the rows
     const Forms::Field* returnField_ = nullptr; // where focus was in the rows before going into the bar
     std::string returnItem_;

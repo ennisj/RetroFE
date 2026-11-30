@@ -641,8 +641,12 @@ void MenuProvider::enter(const Screen& screen)
 
 std::string MenuProvider::leaving(const Screen& screen)
 {
-    return screen.form == "menu-info" && edits_.isDirty()
-        ? "You have unsaved changes. Save them, or leave again to discard them." : "";
+    return unsaved(screen) ? "You have unsaved changes. Save them, or leave again to discard them." : "";
+}
+
+bool MenuProvider::unsaved(const Screen& screen)
+{
+    return screen.form == "menu-info" && edits_.isDirty();
 }
 
 void MenuProvider::discard(const Screen& screen)

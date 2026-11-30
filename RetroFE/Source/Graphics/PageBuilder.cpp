@@ -1217,8 +1217,7 @@ void PageBuilder::buildForms(xml_node<>* layout, Page* page, int monitor)
 		style.linkMarker = text(componentXml, "linkMarker", style.linkMarker);
 		style.headerAlpha = number(componentXml, "headerAlpha", style.headerAlpha);
 		style.showBackButton = flag(componentXml, "backButton", style.showBackButton);
-		style.backText = text(componentXml, "backText", style.backText);
-		style.closeText = text(componentXml, "closeText", style.closeText);
+		style.crumbAlpha = number(componentXml, "crumbAlpha", style.crumbAlpha);
 		style.separator = color(componentXml, "separatorColor", style.separator);
 		style.separatorAlpha = number(componentXml, "separatorAlpha", style.separatorAlpha);
 		style.imageBackground = color(componentXml, "imageBackgroundColor", style.imageBackground);
@@ -1257,7 +1256,6 @@ void PageBuilder::buildForms(xml_node<>* layout, Page* page, int monitor)
 		const std::pair<const char*, FormWidget::FontRole> colorFonts[] = {
 			{ "rowDetailColor", FormWidget::FontRole::Detail },
 			{ "headerColor", FormWidget::FontRole::Header },
-			{ "backColor", FormWidget::FontRole::Back },
 			{ "statusColor", FormWidget::FontRole::Status },
 			{ "infoColor", FormWidget::FontRole::Info },
 			{ "errorColor", FormWidget::FontRole::Error },

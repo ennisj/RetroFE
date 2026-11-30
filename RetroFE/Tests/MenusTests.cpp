@@ -602,6 +602,7 @@ static void runMenusTests()
         rig.set("infoYear", "1999");
         checkEqual(rig.get("isDirty"), "yes", "dirty");
         check(!rig.model->leaving(rig.model->screen()).empty(), "leaving asks first");
+        check(rig.model->unsaved(rig.model->screen()), "unsaved, as leaving says");
         Forms::Model::Result saved = rig.run("save");
         check(saved.ok, "saved: " + saved.message);
         std::string info = rig.file("collections/Favs/info.conf");

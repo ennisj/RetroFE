@@ -72,6 +72,8 @@ public:
 
     // Leaving a screen: a provider's warning, or "" (see Provider::leaving)
     std::string leaving(const Manager::Screen& screen);
+    // Whether leaving would warn, asking nothing else of the providers (Provider::unsaved)
+    bool unsaved(const Manager::Screen& screen);
     // The user left anyway: providers drop their unsaved changes
     void discard(const Manager::Screen& screen);
 

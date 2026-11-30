@@ -43,6 +43,17 @@ namespace
 {
     // The form the Settings key opens
     constexpr const char* settingsForm = "settings";
+
+    // A screen opened as a picker (Forms::Picker): the binding it fills, and
+    // the value that binding had when it opened
+    constexpr const char* pickForParam = "pickFor";
+    constexpr const char* pickValueParam = "pickValue";
+
+    std::string paramOf(const Navigator::Frame& frame, const std::string& name)
+    {
+        auto found = frame.params.find(name);
+        return found == frame.params.end() ? "" : found->second;
+    }
 }
 
 ManagerUI::ManagerUI(Configuration& config, UserInput& input)
@@ -269,7 +280,23 @@ bool ManagerUI::push(const std::string& form, const Forms::Params& params)
         setStatus("This screen isn't available (" + form + "). Check the log for details.", Forms::StatusKind::Error);
         return false;
     }
-    nav_.push(form, params, widget_ ? widget_->focus() : view_.focus());
+    Forms::Params opened = params;
+    if (const Navigator::Frame* frame = nav_.current()) {
+        // Kept for the crumbs of the screens over it, as it reads now (a rename changes it)
+        const Forms::Form* shown = this->form(frame->form);
+        nav_.setTitle(shown ? Forms::title(*shown, model_) : frame->form);
+        auto pickFor = opened.find(pickForParam);
+        if (pickFor != opened.end() && pickFor->second == paramOf(*frame, pickForParam)) {
+            // Passed on from a picker (a link keeps its params): what it opens isn't one
+            opened.erase(pickForParam);
+            opened.erase(pickValueParam);
+        }
+        else if (pickFor != opened.end() && !pickFor->second.empty() && !opened.count(pickValueParam)) {
+            // Read now, on the screen whose field it is
+            opened[pickValueParam] = model_.get(pickFor->second);
+        }
+    }
+    nav_.push(form, opened, widget_ ? widget_->focus() : view_.focus());
     show();
     return true;
 }
@@ -341,6 +368,54 @@ bool ManagerUI::requestBack()
     }
     back();
     return true;
+}
+
+void ManagerUI::backTo(size_t index)
+{
+    while (open_ && nav_.depth() > index + 1) {
+        if (!requestBack()) {
+            return;   // it says why; a second click leaves
+        }
+    }
+}
+
+bool ManagerUI::unsaved(bool everything)
+{
+    const std::vector<Navigator::Frame>& frames = nav_.frames();
+    for (auto frame = frames.rbegin(); frame != frames.rend(); ++frame) {
+        if (model_.unsaved(Manager::Screen{ frame->form, frame->params })) {
+            return true;
+        }
+        if (!everything) {
+            break;
+        }
+    }
+    return false;
+}
+
+bool ManagerUI::picking() const
+{
+    const Navigator::Frame* frame = nav_.current();
+    return frame && nav_.depth() > 1 && !paramOf(*frame, pickForParam).empty();
+}
+
+std::string ManagerUI::backLabel()
+{
+    const Navigator::Frame* frame = nav_.current();
+    const Forms::Form* shown = frame ? form(frame->form) : nullptr;
+    const bool closes = nav_.depth() <= 1;
+    return Forms::backLabel(shown ? shown->back : "", picking() || unsaved(closes), closes);
+}
+
+std::vector<std::string> ManagerUI::crumbs()
+{
+    std::vector<std::string> titles;
+    const std::vector<Navigator::Frame>& frames = nav_.frames();
+    for (size_t i = 0; i + 1 < frames.size(); i++) {
+        const Forms::Form* shown = frames[i].title.empty() ? form(frames[i].form) : nullptr;
+        titles.push_back(!frames[i].title.empty() ? frames[i].title : shown && !shown->title.empty() ? shown->title : frames[i].form);
+    }
+    return titles;
 }
 
 bool ManagerUI::requestClose(Manager::Leave how)
@@ -426,6 +501,10 @@ void ManagerUI::show()
     const Forms::Form* shown = form(frame->form);
     if (shown) {
         Forms::applyDefaults(*shown, model_);
+    }
+    nav_.setTitle(shown ? Forms::title(*shown, model_) : frame->form);
+    if (picking()) {
+        view_.setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam));
     }
 
     // A screen that draws itself (the theme editor) does so whatever formsRenderer says
@@ -560,6 +639,11 @@ bool ManagerUI::buildPage()
     widget_->setLetterControls(!letterUp.empty() && !letterDown.empty());
     widget_->setCanBrowse(true);   // the file browser, on every platform
     widget_->setBackCloses(nav_.depth() <= 1);
+    widget_->setBackLabel([this] { return backLabel(); });
+    widget_->setCrumbs(crumbs());
+    if (picking()) {
+        widget_->setPicker(paramOf(*frame, pickForParam), paramOf(*frame, pickValueParam));
+    }
     page_ = page;
     page_->allocateGraphicsMemory();
     page_->start();
@@ -1036,8 +1120,9 @@ void ManagerUI::navigate(const Controls& held, float now)
             handleKeyboardResult(keyboard_->navigate(nav));
             continue;
         }
-        // Back after a warning about leaving leaves; anything else and it warns again
-        if (nav != FormWidget::Nav::Back) {
+        // Back after a warning about leaving leaves (the back button's Select
+        // is Back); anything else and it warns again
+        if (nav != FormWidget::Nav::Back && !(nav == FormWidget::Nav::Select && widget_->backFocused())) {
             leave_.reset();
         }
         if (!widget_->navigate(nav)) {
@@ -1118,6 +1203,10 @@ void ManagerUI::update(float dt)
 
 void ManagerUI::handleWidgetResults()
 {
+    if (auto crumb = widget_->takeCrumb()) {
+        backTo(*crumb);
+        return;   // any other result belonged to the screen left
+    }
     if (auto browse = widget_->takeBrowse()) {
         openBrowser(*browse);
     }
@@ -1157,15 +1246,23 @@ void ManagerUI::openBrowser(const FormWidget::Browse& browse)
 
 void ManagerUI::applyPick(const Forms::Model::Result& result)
 {
-    // Back past the browser's screens to the field's, without asking (the
-    // browser has nothing to lose), and give the field its value there
-    bool moved = false;
-    while (nav_.depth() > 1 && nav_.current() && nav_.current()->form == Browser::formId) {
-        nav_.back();
-        moved = true;
+    if (picking()) {
+        // A picker's Apply: back one screen, as Back would, to the field's
+        if (!requestBack()) {
+            return;   // it says why
+        }
     }
-    if (moved) {
-        show();
+    else {
+        // Back past the browser's screens to the field's, without asking (the
+        // browser has nothing to lose), and give the field its value there
+        bool moved = false;
+        while (nav_.depth() > 1 && nav_.current() && nav_.current()->form == Browser::formId) {
+            nav_.back();
+            moved = true;
+        }
+        if (moved) {
+            show();
+        }
     }
     const std::string before = model_.get(result.pickFor);
     model_.set(result.pickFor, result.pick);
@@ -1442,13 +1539,43 @@ void ManagerUI::drawWindow()
         ImGui::TextDisabled("%s", pending.c_str());
     }
 
-    bool backClicked = false;
-    if (shown) {
-        ImGui::PushID("form_back");
+    // The path to this screen, the screens before it as buttons going back
+    // there (for the mouse: keys and pads move through the form as before)
+    std::optional<size_t> crumbClicked;
+    std::vector<std::string> path = crumbs();
+    if (!path.empty()) {
+        const std::string current = shown ? Forms::title(*shown, model_) : frame->form;
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const float buttonPadding = ImGui::GetStyle().FramePadding.x * 2.0f;
+        std::vector<float> widths;
+        for (const std::string& crumb : path) {
+            widths.push_back(ImGui::CalcTextSize(crumb.c_str()).x + buttonPadding);
+        }
+        const float separator = ImGui::CalcTextSize(">").x + spacing * 2.0f;
+        Forms::CrumbFit fit = Forms::fitCrumbs(widths, ImGui::CalcTextSize(current.c_str()).x, separator,
+                                               ImGui::CalcTextSize("...").x, ImGui::GetContentRegionAvail().x);
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        backClicked = ImGui::Button(nav_.depth() <= 1 ? "Close" : "Back");
+        ImGui::AlignTextToFramePadding();
+        if (fit.ellipsis) {
+            ImGui::TextDisabled("... >");
+            ImGui::SameLine();
+        }
+        for (size_t i = fit.first; i < path.size(); i++) {
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::SmallButton(path[i].c_str())) {
+                crumbClicked = i;
+            }
+            ImGui::PopID();
+            ImGui::SameLine();
+            ImGui::TextDisabled(">");
+            ImGui::SameLine();
+        }
         ImGui::PopItemFlag();
-        ImGui::PopID();
+        ImGui::TextUnformatted(Forms::ellipsize(current, fit.title, [](const std::string& text) {
+            return ImGui::CalcTextSize(text.c_str()).x; }).c_str());
+    }
+
+    if (shown) {
         bool armed = view_.confirmationArmed();
         view_.draw(*shown, model_);
         if (!armed && view_.confirmationArmed() && ImGui::IsMouseReleased(0)) pointerClicks_.guard(SDL_GetTicks());
@@ -1470,37 +1597,49 @@ void ManagerUI::drawWindow()
         ImGui::PopStyleColor();
     }
 
+    // The bar: a picker's Apply, then the back button at the right end
     bool goBack = false;
+    bool apply = false;
     bool deeper = nav_.depth() > 1;
+    const bool picker = view_.picker().active();
+    const std::string backText = backLabel();
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("%s: Settings    Esc: %s", SDL_GetScancodeName(toggleKey_), deeper ? "back" : "close");
-    float closeWidth = ImGui::CalcTextSize("Close").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    float backWidth = ImGui::CalcTextSize("Back").x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    if (deeper) {
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - closeWidth - backWidth - ImGui::GetStyle().ItemSpacing.x);
-        goBack = ImGui::Button("Back");
+    const float padding = ImGui::GetStyle().FramePadding.x * 2.0f;
+    float backWidth = ImGui::CalcTextSize(backText.c_str()).x + padding;
+    float applyWidth = picker ? ImGui::CalcTextSize("Apply").x + padding + ImGui::GetStyle().ItemSpacing.x : 0.0f;
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - backWidth - applyWidth);
+    if (picker) {
+        const std::string problem = view_.applyProblem();
+        ImGui::BeginDisabled(!problem.empty());
+        apply = ImGui::Button("Apply");
+        ImGui::EndDisabled();
+        if (!problem.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", problem.c_str());
+        }
         ImGui::SameLine();
     }
-    else {
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - closeWidth);
-    }
-    if (ImGui::Button("Close")) {
-        keepOpen = false;
-    }
+    goBack = ImGui::Button((backText + "###back").c_str());
 
     ImGui::End();
 
-    if (ImGui::IsMouseReleased(0) && keepOpen && !goBack && !backClicked) leave_.reset();
+    if (ImGui::IsMouseReleased(0) && keepOpen && !goBack && !crumbClicked) leave_.reset();
 
     // Navigating replaces the form being drawn, so only once the window is done
     if (!keepOpen) {
         requestClose();
     }
-    else if (goBack || backClicked) {
-        if ((!backClicked || !screen_ || !screen_->escape()) &&
-            (!backClicked || !view_.cancelConfirm())) requestBack();
+    else if (goBack) {
+        // As Escape: a question waiting for Yes is put away first
+        if (!view_.cancelConfirm()) requestBack();
+    }
+    else if (crumbClicked) {
+        backTo(*crumbClicked);
+    }
+    else if (apply) {
+        handleResult(view_.picker().apply());
     }
     else if (result) {
         handleResult(*result);

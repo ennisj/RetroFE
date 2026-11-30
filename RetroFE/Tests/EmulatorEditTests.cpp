@@ -218,6 +218,7 @@ static Test::Suite emulatorEdit("emulator-edit", [] {
         f.model->set("emulator:editArguments", "-L cores/fceumm_libretro.dll \"%ITEM_PATH%\"");
         check(contains(f.model->actionProblem("emulator.save"), "%ITEM_PATH%"), "an unknown variable is refused");
         check(!f.model->leaving(f.model->screen()).empty(), "unsaved changes warn");
+        check(f.model->unsaved(f.model->screen()), "unsaved, as leaving says");
         f.model->runAction("emulator.resetEdit");
         checkEqual(f.model->get("emulator:editIsDirty"), "no", "reset");
 

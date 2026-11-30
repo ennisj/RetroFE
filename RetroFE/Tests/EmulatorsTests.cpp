@@ -290,6 +290,7 @@ static Test::Suite emulators("emulators", [] {
         f.model->set("emulator:newCore", root + "/emu/cores/snes.dll");
         checkEqual(f.model->actionProblem("emulator.create"), "", "ready");
         check(!f.model->leaving(f.model->screen()).empty(), "leaving warns while it isn't created");
+        check(f.model->unsaved(f.model->screen()), "unsaved, as leaving says");
         std::string command = f.model->get("emulator:newCommand");
         check(contains(command, "%RETROFE_PATH%") && contains(command, "-L \"%RETROFE_PATH%") && contains(command, "\"%ITEM_FILEPATH%\""),
               "paths inside RetroFE's folder are stored relative to it: " + command);
@@ -303,6 +304,7 @@ static Test::Suite emulators("emulators", [] {
         check(fs::exists(root + "/manage/backups/launchers." + os() + "/SNES9x.conf.absent"), "recorded as new in the backups");
         check(f.indexer.changesPending(), "RetroFE reloads when the manager closes");
         checkEqual(f.model->leaving(f.model->screen()), "", "nothing left to lose");
+        check(!f.model->unsaved(f.model->screen()), "nothing unsaved, as leaving says");
         f.model->setScreen("emulators", {});
         check(f.row("emulator:search", "SNES9x", "global") != nullptr, "listed straight away, before the index is rebuilt");
 

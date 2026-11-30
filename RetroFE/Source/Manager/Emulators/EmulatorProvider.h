@@ -55,6 +55,7 @@ public:
     void refresh() override;
     void enter(const Manager::Screen& screen) override;
     std::string leaving(const Manager::Screen& screen) override;
+    bool unsaved(const Manager::Screen& screen) override;
     void discard(const Manager::Screen& screen) override;
     unsigned generation() const override;
 

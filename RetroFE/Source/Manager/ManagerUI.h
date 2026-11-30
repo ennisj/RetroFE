@@ -178,6 +178,17 @@ private:
     // (Provider::leaving, LeaveWarning)
     bool mayLeave(bool everything, Manager::Leave how);
     bool requestBack();
+    // Back as many times as it takes to show the screen at depth index (0 the
+    // first), as a click on its crumb asks; a leave warning stops it there
+    void backTo(size_t index);
+    // Whether leaving would warn (mayLeave's question, asked without its side effects)
+    bool unsaved(bool everything);
+    // The current screen was opened to pick a value for the one under it (Forms::Picker)
+    bool picking() const;
+    // What the back button reads on the current screen (Forms::backLabel)
+    std::string backLabel();
+    // The titles of the screens under the current one, oldest first
+    std::vector<std::string> crumbs();
     bool requestClose(Manager::Leave how = Manager::Leave::Close);
 
     void handleResult(const Forms::Model::Result& result);

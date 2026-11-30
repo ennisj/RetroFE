@@ -58,6 +58,7 @@ namespace Manager
         void refresh() override;
         void enter(const Screen& screen) override;
         std::string leaving(const Screen& screen) override;
+        bool unsaved(const Screen& screen) override;
         void discard(const Screen& screen) override;
         unsigned generation() const override { return generation_; }
 
