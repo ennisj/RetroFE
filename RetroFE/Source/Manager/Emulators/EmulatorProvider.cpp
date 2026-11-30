@@ -1056,7 +1056,7 @@ void EmulatorProvider::chooseEmulator(Manager::EditBuffer& buffer, const std::st
         if (presetOf(*entry) == "custom") buffer.set("arguments", entry->arguments);
     }
     else if (wasRetroArch) {
-        buffer.set("preset", "file");   // -L <core> is RetroArch's; another program keeps its preset
+        buffer.set("preset", "file");   // -L <core> doesn't fit another program; other presets stay
     }
     if (buffer.get("preset") != "retroarch" || !wasRetroArch) {
         buffer.set("core", "");   // chosen for another program
