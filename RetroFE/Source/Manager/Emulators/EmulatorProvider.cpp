@@ -219,7 +219,11 @@ EmulatorProvider::Entry EmulatorProvider::makeEntry(int launcher, const std::str
     entry.scope = scope;
     entry.row.id = id;
     entry.row.label = scope == LauncherScope::Local ? name : id;
-    entry.row.detail = where + ", " + program + ", " + users;
+    if (scope != LauncherScope::Global && !collection.empty()) entry.row.label += " (" + collection + ")";
+    std::string status = state == Emulators::ExecutableCheck::State::Missing ? "Program missing"
+                       : state == Emulators::ExecutableCheck::State::WindowsOnly ? "Windows only" : "";
+    entry.row.columns = { users, status };
+    if (!status.empty()) entry.row.severity = Forms::Severity::Warning;
     entry.row.params = { { "scope", Emulators::scopeKey(scope) } };
     entry.searchText = Library::toLower(id + "\n" + name + "\n" + collection + "\n" + program + "\n" + where);
     return entry;

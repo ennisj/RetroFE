@@ -410,10 +410,14 @@ static Test::Suite downloadScreens("download screens", [] {
         check(f.waitForJob(), "the check finishes");
         std::time_t checkedTime = static_cast<std::time_t>(f.seconds);
         std::tm* local = std::localtime(&checkedTime);
-        char clock[16] = "";
-        std::strftime(clock, sizeof(clock), "%H:%M", local);
-        checkEqual(f.model->get("download:checkStatus"), std::string("Versions checked at ") + clock + ".", "cache check time shown");
+        checkEqual(f.model->get("download:checkStatus"), "", "nothing to say once checked");
+        char dateTime[32] = "";
+        std::strftime(dateTime, sizeof(dateTime), "%Y-%m-%d %H:%M", local);
+        checkEqual(f.model->get("download:checkedAt"), dateTime, "local date and time shown");
         checkEqual(f.detail("emulator-retroarch"), "Installed 1.22.1, 1.22.2 available", "an update");
+        auto table = f.model->rows("download:emulators", 200);
+        auto updated = std::find_if(table.items.begin(), table.items.end(), [](const Forms::Row& row) { return row.id == "emulator-retroarch"; });
+        check(updated != table.items.end() && updated->columns == std::vector<std::string>({"1.22.1", "Needs update"}) && updated->severity == Forms::Severity::Warning, "update columns");
         checkEqual(f.detail("emulator-duckstation"), "Not installed, 0.1.12083 available", "not installed");
         checkEqual(f.detail("emulator-pcsx2"), "Installed 2.8.2", "up to date");
         checkEqual(f.detail("emulator-mame"), "Not installed, no Windows release", "nothing offered");
@@ -429,8 +433,7 @@ static Test::Suite downloadScreens("download screens", [] {
         checkEqual(f.model->get("download:source"), "libretro's server (buildbot.libretro.com)", "where it comes from");
         checkEqual(f.model->get("download:checksumNote"), "libretro doesn't publish a checksum for this download.", "no checksum");
         check(f.model->get("download:canUpdate") == "yes" && f.model->get("download:canInstall") == "no", "Update, not Install");
-        check(contains(f.confirmation("download-emulator", "download.update"), "Download RetroArch from libretro's server (buildbot.libretro.com)?"),
-              "the update names the source: " + f.confirmation("download-emulator", "download.update"));
+        checkEqual(f.confirmation("download-emulator", "download.update"), "", "update has no confirmation");
         f.model->leaving(f.model->screen());
         f.model->setScreen("download-emulators", {});
         f.model->update(0.01f);
@@ -442,7 +445,7 @@ static Test::Suite downloadScreens("download screens", [] {
         f.seconds += 1800;
         f.model->setScreen("download-emulators", {});
         check(f.waitForJob() && fake->requested.size() == asked, "opening again within an hour uses cache");
-        checkEqual(f.model->get("download:checkStatus"), std::string("Versions checked at ") + clock + ".", "reopening shows the original check time");
+        checkEqual(f.model->get("download:checkedAt"), dateTime, "reopening shows the original check time");
 
         // Check again asks again
         f.seconds += 120;
@@ -487,9 +490,7 @@ static Test::Suite downloadScreens("download screens", [] {
         f.model->setScreen("download-emulator", duck);
         checkEqual(f.model->get("download:source"), "github.com/stenzek/duckstation", "where it comes from");
         checkEqual(f.model->get("download:size"), Downloads::describeSize(content.size()), "its size");
-        checkEqual(f.confirmation("download-emulator", "download.install"),
-                   "Download DuckStation from github.com/stenzek/duckstation? RetroFE checks the published checksum, but not what it contains.",
-                   "the confirmation names the source");
+        checkEqual(f.confirmation("download-emulator", "download.install"), "", "install has no confirmation");
         check(contains(f.confirmation("download-emulator", "download.remove"), "settings and saves stay in emulators\\DuckStation"),
               "Remove says what stays");
         checkEqual(f.model->actionProblem("download.update"), "It isn't installed.", "nothing to update");
@@ -667,6 +668,7 @@ static Test::Suite downloadScreens("download screens", [] {
         checkEqual(f.model->get("download:needsRetroArch"), "no", "RetroArch is installed");
         Forms::Rows cores = f.model->rows("download:cores", 1000);
         check(cores.items.size() == 2, "both cores: " + std::to_string(cores.items.size()));
+        check(std::all_of(cores.items.begin(), cores.items.end(), [](const Forms::Row& row) { return row.columns.size() == 2 && row.columns[1] == "Not installed"; }), "core status columns");
         auto systems = f.model->options("download:coreSystems");
         check(systems.size() >= 2 && systems[0].first == "all"
               && std::any_of(systems.begin(), systems.end(), [](const auto& option) { return option.first == "Sega"; }), "a System choice");
@@ -685,7 +687,7 @@ static Test::Suite downloadScreens("download screens", [] {
 
         f.model->setScreen("download-core", { { "core", "genesis_plus_gx" } });
         checkEqual(f.model->get("download:name"), "Genesis Plus GX", "title");
-        check(contains(f.confirmation("download-core", "download.install"), "from libretro's server (buildbot.libretro.com)?"), "names the source");
+        checkEqual(f.confirmation("download-core", "download.install"), "", "core install has no confirmation");
         check(f.model->runAction("download.install").ok, "Install starts");
         check(f.waitForJob(), "installed");
         checkEqual(f.model->get("download:message"), "Genesis Plus GX is installed, with the launcher RetroArch Genesis Plus GX.", "names its launcher");

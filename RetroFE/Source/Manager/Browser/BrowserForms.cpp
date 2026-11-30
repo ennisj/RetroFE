@@ -26,13 +26,13 @@ const char* const browserForm = R"(
   <value label="For" bind="browse:for"/>
   <value label="Folder" bind="browse:where"/>
   <value label="Here" bind="browse:summary"/>
+  <button label="Browse with Windows..." action="browse.system" visibleWhen="browse:hasSystemDialog" autofocus="no"/>
   <note bind="browse:note"/>
   <button label="Use this folder" action="browse.use" visibleWhen="browse:canUseFolder"/>
   <text label="Search" bind="browse:query" live="yes" hint="Part of the name" visibleWhen="browse:canSearch"/>
   <results bind="browse:places" open="file-browser" visibleWhen="browse:isTop"/>
   <results bind="browse:entries" open="file-browser" jump="letter" limit="200" visibleWhen="browse:isFolder"/>
   <note bind="browse:emptyNote"/>
-  <button label="Browse with Windows..." action="browse.system" visibleWhen="browse:hasSystemDialog"/>
 </form>
 )";
 

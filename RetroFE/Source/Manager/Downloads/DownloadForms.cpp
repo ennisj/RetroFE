@@ -16,9 +16,7 @@
 #include "../../Forms/BuiltinForms.h"
 
 // The emulator download screens, opened from Add a launcher and Add a
-// system. Served by DownloadProvider (prefix "download"). There's no trust
-// setting: the confirmation of each Install and Update, which names where
-// the download comes from, is the user's say.
+// system. Served by DownloadProvider (prefix "download").
 namespace
 {
 
@@ -27,11 +25,10 @@ namespace
 const char* const downloadEmulatorsForm = R"(
 <form id="download-emulators" title="Download an emulator">
   <note bind="download:unsupported"/>
-  <note value="Downloads come from each emulator's own GitHub releases, or libretro's server for RetroArch. RetroFE checks each against its published checksum, but not what it contains."
-        visibleWhen="download:supported"/>
   <note bind="download:checkStatus" visibleWhen="download:supported"/>
+  <value label="Last checked at" bind="download:checkedAt" visibleWhen="download:supported"/>
   <list label="Warnings" bind="download:warnings" visibleWhen="download:hasWarnings"/>
-  <results bind="download:emulators" open="download-emulator" visibleWhen="download:supported"/>
+  <results columns="Version|Status" bind="download:emulators" open="download-emulator" visibleWhen="download:supported"/>
   <link label="RetroArch cores" open="download-cores" visibleWhen="download:retroArchInstalled"/>
   <actions>
     <button label="Check again" action="download.check" visibleWhen="download:supported"/>
@@ -49,17 +46,14 @@ const char* const downloadEmulatorForm = R"(
   <value label="Download size" bind="download:size" visibleWhen="download:supported"/>
   <value label="Comes from" bind="download:source" visibleWhen="download:supported"/>
   <value label="Launcher" bind="download:launcher" visibleWhen="download:supported"/>
-  <note bind="download:checksumNote" visibleWhen="download:supported"/>
   <note bind="download:progress"/>
   <progress bind="download:fraction"/>
   <note value="Leaving this screen stops the download." visibleWhen="download:installingHere"/>
   <note bind="download:message"/>
   <link label="Cores" open="download-cores" visibleWhen="download:isRetroArchInstalled"/>
   <actions>
-    <button label="Install" action="download.install" visibleWhen="download:canInstall"
-            confirm="Download {bind:download:name} from {bind:download:source}? {bind:download:checks}"/>
-    <button label="Update" action="download.update" visibleWhen="download:canUpdate"
-            confirm="Download {bind:download:name} from {bind:download:source}? {bind:download:checks}"/>
+    <button label="Install" action="download.install" visibleWhen="download:canInstall"/>
+    <button label="Update" action="download.update" visibleWhen="download:canUpdate"/>
     <button label="Remove" action="download.remove" visibleWhen="download:isInstalled"
             confirm="Remove {bind:download:name}? Its settings and saves stay in {bind:download:folderPath}."/>
     <button label="Stop" action="download.stop" visibleWhen="download:runningHere"/>
@@ -77,7 +71,7 @@ const char* const downloadCoresForm = R"(
   <list label="Warnings" bind="download:coreWarnings" visibleWhen="download:hasCoreWarnings"/>
   <text label="Search" bind="download:coreQuery" live="yes" hint="Core name or file" visibleWhen="download:hasRetroArch"/>
   <choice label="System" bind="download:coreSystem" options="download:coreSystems" picker="yes" visibleWhen="download:hasRetroArch"/>
-  <results bind="download:cores" open="download-core" param="core" limit="1000" visibleWhen="download:coresReady"
+  <results columns="Version|Status" bind="download:cores" open="download-core" param="core" limit="1000" visibleWhen="download:coresReady"
            empty="No cores listed."/>
   <actions>
     <button label="Check again" action="download.checkCores" visibleWhen="download:hasRetroArch"/>
@@ -100,10 +94,8 @@ const char* const downloadCoreForm = R"(
   <note value="Leaving this screen stops the download." visibleWhen="download:installingHere"/>
   <note bind="download:message"/>
   <actions>
-    <button label="Install" action="download.install" visibleWhen="download:canInstall"
-            confirm="Download {bind:download:name} from {bind:download:source}? {bind:download:checks}"/>
-    <button label="Update" action="download.update" visibleWhen="download:canUpdate"
-            confirm="Download {bind:download:name} from {bind:download:source}? {bind:download:checks}"/>
+    <button label="Install" action="download.install" visibleWhen="download:canInstall"/>
+    <button label="Update" action="download.update" visibleWhen="download:canUpdate"/>
     <button label="Remove" action="download.remove" visibleWhen="download:isInstalled"
             confirm="Remove {bind:download:name} and its launcher? RetroArch's settings and saves stay."/>
     <button label="Stop" action="download.stop" visibleWhen="download:runningHere"/>

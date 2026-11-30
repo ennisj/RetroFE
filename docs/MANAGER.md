@@ -790,6 +790,8 @@ The page places the form with a `<form>` element:
 | `x`, `y`, `width`, `height`, `xOrigin`, `yOrigin`, `layer`, `alpha`, `monitor` | As for other components |
 | `font`, `fontSize`, `fontColor`, `loadFontSize` | Text, as for `<text>` |
 | `focusColor` | Text color of the focused row (default `ffffff`) |
+| `columnGap` | Space between result columns in layout pixels (default 1.5 x `fontSize`) |
+| `textInset` | Inset of left-aligned row text in layout pixels (default 0.35 x `fontSize`) |
 | `rowHeight` | Height of each row (default 1.6 x `fontSize`) |
 | `labelWidth` | Width of the label column (default 40% of the width) |
 | `focusBackgroundColor`, `focusBackgroundAlpha` | Highlight behind the focused row |
@@ -957,7 +959,7 @@ one with `layouts/<layout>/forms/<screen>.xml`:
 | `image` | A picture whose file `bind` gives, `rows` high (default 4), keeping its shape; hidden when there's no file or it can't be loaded |
 | `button` | Runs an `action`. With `confirm="Delete this game?"` the first Select asks that, and a second one runs it; anything else cancels. `{bind:<key>}` in the question is that binding's value when it's asked, e.g. `confirm="Download {bind:download:name}?"`. `primary="yes"` applies to a button in the pinned `<actions>` bar. It marks the button that saves the fields; its Page down hint turns green after an edit when it can run. |
 | `link` | Opens the screen `open` (a form id), with this screen's parameters; `status` is shown on the right; help appears in the help panel, or on the hint line when there is no panel (ImGui: a tooltip) |
-| `results` | Rows to choose from, e.g. games matching a search. Select opens the screen `open` for that row: its id as the parameter `param` (default `id`), plus whatever else the row needs to find its record. `limit` rows at most (default 200), with a note saying how many there are in all; `empty` is shown when there are none. Left/Right page through them, or with `jump="letter"` jump to the previous or next letter; letterUp/letterDown do that in any list. A row that stands for a screen to go to rather than a record ("Add a launcher called lr-stella2014", a system's "Games  622 games") is drawn with the link marker, like a `link`. |
+| `results` | Rows to choose from, e.g. games matching a search. Select opens the screen `open` for that row: its id as the parameter `param` (default `id`), plus whatever else the row needs to find its record. `limit` rows at most (default 200), with a note saying how many there are in all; `empty` is shown when there are none. Left/Right page through them, or with `jump="letter"` jump to the previous or next letter; letterUp/letterDown do that in any list. A row that stands for a screen to go to rather than a record ("Add a launcher called lr-stella2014", a system's "Games  622 games") is drawn with the link marker, like a `link`. With `columns="Version\|Status"` the list is a table: a header line with those names, then each row's label and its values in aligned columns (the provider fills `Row::columns`). Column positions are worked out from all the rows, so they don't move while scrolling; the label keeps at least 40% of the width and long text is cut with "...". The row's severity colours the last column, and `detail` isn't drawn. |
 
 Every field can have `label`, `hint` (shown while empty), `help` (shown
 under it, or in the help panel), `preview` (a value giving a picture's file,
@@ -969,6 +971,8 @@ a value to use as the title when it has one, e.g. `bind="game:title"`.
 `focus="emulator:newName"` names a field by its binding, action, or open target
 to focus when the form first opens. If it is hidden or cannot take focus, the
 first focusable row is used; returning to a form restores its previous focus.
+A field with `autofocus="no"` is never the row a form opens on (the file
+browser's "Browse with Windows..." is listed first but isn't focused first).
 
 Buttons in the pinned `<actions>` bar that save the fields use `primary="yes"` (Save, Add system, Create,
 or Use this file). After an edit, the Page down hint is green only when its

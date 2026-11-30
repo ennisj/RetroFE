@@ -55,7 +55,8 @@
 // Manage closes.
 //
 // Values, each about the screen's emulator or core where there is one:
-//   supported, unsupported, running, runningHere, installingHere, checkStatus, warnings (list),
+//   supported, unsupported, running, runningHere, installingHere, checkStatus (checking or why
+//   it couldn't), checkedAt (local date and time of the check), warnings (list),
 //   hasWarnings, retroArchInstalled, needsRetroArch, name, description, folderPath,
 //   installed, available, size, source, launcher, checks, checksumNote,
 //   progress, message, folder, isInstalled, canInstall, canUpdate,

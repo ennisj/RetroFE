@@ -1204,6 +1204,8 @@ void PageBuilder::buildForms(xml_node<>* layout, Page* page, int monitor)
 
 		FormWidget::Style style;
 		style.rowHeight = number(componentXml, "rowHeight", 0.0f);
+		style.columnGap = number(componentXml, "columnGap", -1.0f);
+		style.textInset = number(componentXml, "textInset", -1.0f);
 		style.labelWidth = number(componentXml, "labelWidth", 0.0f);
 		style.focusBackground = color(componentXml, "focusBackgroundColor", style.focusBackground);
 		style.focusBackgroundAlpha = number(componentXml, "focusBackgroundAlpha", style.focusBackgroundAlpha);

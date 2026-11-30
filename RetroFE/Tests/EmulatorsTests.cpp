@@ -181,19 +181,15 @@ static Test::Suite emulators("emulators", [] {
         check(all.total == 8, "retro, notepad, spare, NES's own and two local launchers, Tools', Both's: " + std::to_string(all.total));
 
         const Forms::Row* retro = f.row("emulator:search", "retro", "global");
-        check(retro && contains(retro->detail, "Global") && contains(retro->detail, "retroarch.exe")
-              && contains(retro->detail, "2 systems") && !contains(retro->detail, "missing"),
-              "retro: where, program and users");
+        check(retro && retro->columns.size() == 2 && contains(retro->columns[0], "2 systems") && retro->columns[1].empty(), "retro users and status");
         const Forms::Row* notepad = f.row("emulator:search", "notepad", "global");
-        check(notepad && contains(notepad->detail, "missing.exe (missing)") && contains(notepad->detail, "1 system, 1 game"),
-              "notepad: missing program, an alternative of Arcade and a.zip's pick");
+        check(notepad && notepad->columns.size() == 2 && notepad->columns[1] == "Program missing" && notepad->severity == Forms::Severity::Warning, "missing program");
         const Forms::Row* spare = f.row("emulator:search", "spare");
-        check(spare && contains(spare->detail, "Unused"), "spare is unused");
+        check(spare && spare->columns[0] == "Unused", "spare is unused");
         const Forms::Row* nes = f.row("emulator:search", "NES", "collection");
-        check(nes && contains(nes->detail, "NES's own file"), "a collection's own launcher file");
+        check(nes && contains(nes->label, "(NES)"), "collection in label");
         const Forms::Row* local = f.row("emulator:search", "NES.special", "local");
-        check(local && local->label == "special" && contains(local->detail, "NES, local") && contains(local->detail, "1 game"),
-              "a collection-local launcher");
+        check(local && local->label == "special (NES)" && contains(local->columns[0], "1 game"), "local launcher");
 
         f.model->set("emulator:query", "RETROARCH");
         check(f.model->rows("emulator:search", 200).total == 4, "search matches the program's name, ignoring case");

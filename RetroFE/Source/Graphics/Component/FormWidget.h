@@ -90,6 +90,8 @@ public:
 
     struct Style
     {
+        float columnGap = -1.0f;
+        float textInset = -1.0f;
         float rowHeight = 0.0f;             // 0: 1.6 x the font size
         float labelWidth = 0.0f;            // 0: 40% of the width
         SDL_Color focusBackground{ 255, 255, 255, 255 };
@@ -262,6 +264,8 @@ private:
         std::string value;      // Field: what it shows, read when the rows were built
         std::string item;       // Item: Forms::rowKey of the result
         std::string detail;     // Item: shown on the right
+        std::vector<std::string> columns;
+        std::vector<float> columnWidths;
         std::string image;      // Item: thumbnail; Image: the picture
         Forms::Params params;   // Item: what choosing it opens its form with
         std::string action;     // Item: what choosing it runs instead, when set

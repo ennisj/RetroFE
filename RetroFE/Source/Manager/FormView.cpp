@@ -102,6 +102,19 @@ void FormView::draw(const Forms::Form& form, Forms::Model& model)
     }
     pictures_.beginFrame(2);
     form_ = &form;
+    // With no saved focus, a screen whose first rows say autofocus="no" opens on the first row after them
+    bool skips = std::any_of(form.fields.begin(), form.fields.end(), [](const Field& field) { return !field.autoFocus; });
+    if (initialFocus_ && initialField_ < 0 && skips && !Forms::findField(form, form.focus)) {
+        for (const auto& field : form.fields) {
+            if (!field.autoFocus || !Forms::isVisible(field, model) || !Forms::isEnabled(field, model)) continue;
+            if (field.type == FieldType::Button && !model.actionProblem(field.action).empty()) continue;
+            if (field.type == FieldType::Button || field.type == FieldType::Text || field.type == FieldType::Results) {
+                if (field.type == FieldType::Results && model.rows(field.bind, 1).items.empty()) continue;
+                initialField_ = Forms::fieldIndex(form, &field);
+                break;
+            }
+        }
+    }
     drawFields(form.fields, model);
     initialFocus_ = false;
 }
@@ -437,6 +450,55 @@ void FormView::drawResults(const Field& field, Forms::Model& model)
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("%s", note.c_str());
         ImGui::PopTextWrapPos();
+    }
+
+    if (!field.columns.empty()) {
+        float gap = ImGui::GetStyle().CellPadding.x * 2.0f;
+        float labelNeed = 0.0f;
+        std::vector<float> needs(field.columns.size(), 0.0f);
+        for (size_t c = 0; c < needs.size(); ++c) needs[c] = textWidth(field.columns[c]);
+        for (const auto& row : rows.items) {
+            labelNeed = std::max(labelNeed, textWidth(row.label));
+            for (size_t c = 0; c < needs.size() && c < row.columns.size(); ++c)
+                needs[c] = std::max(needs[c], textWidth(row.columns[c]));
+        }
+        float available = ImGui::GetContentRegionAvail().x;
+        auto widths = Forms::columnWidths(labelNeed, needs, available, gap);
+        float height = (std::min<size_t>(rows.items.size(), 12) + 1) * ImGui::GetTextLineHeightWithSpacing();
+        if (ImGui::BeginTable("##resultsTable", static_cast<int>(widths.size()), ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingFixedFit, ImVec2(0, height))) {
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, widths[0]);
+            for (size_t c = 0; c < field.columns.size(); ++c)
+                ImGui::TableSetupColumn(field.columns[c].c_str(), ImGuiTableColumnFlags_WidthFixed, widths[c + 1]);
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableHeadersRow();
+            for (size_t i = 0; i < rows.items.size(); ++i) {
+                const auto& row = rows.items[i];
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                std::string label = Forms::ellipsize(row.label, ImGui::GetContentRegionAvail().x, textWidth);
+                if (initialFocus_ && i == 0 && form_ && Forms::isEnabled(field, model)
+                    && (initialField_ >= 0 ? Forms::fieldAt(*form_, initialField_) == &field : Forms::fieldMatches(field, form_->focus)))
+                    ImGui::SetKeyboardFocusHere();
+                if (ImGui::Selectable((label + "##row").c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) {
+                    if (!row.action.empty()) {
+                        if (model.actionProblem(row.action).empty()) result_ = model.runAction(row.action);
+                    } else open(field.open, Forms::rowParams(field, row), false);
+                }
+                if (form_ && ImGui::IsItemFocused()) {
+                    focus_.field = Forms::fieldIndex(*form_, &field);
+                    focus_.item = row.id;
+                }
+                for (size_t c = 0; c < field.columns.size(); ++c) {
+                    ImGui::TableSetColumnIndex(static_cast<int>(c + 1));
+                    std::string value = c < row.columns.size() ? Forms::ellipsize(row.columns[c], ImGui::GetContentRegionAvail().x, textWidth) : "";
+                    severityText(c + 1 == field.columns.size() ? row.severity : Forms::Severity::None, value);
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        return;
     }
 
     // Only the rows in view are drawn

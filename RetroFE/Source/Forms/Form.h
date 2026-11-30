@@ -114,8 +114,10 @@ namespace Forms
         std::string open;         // Link, Results: id of the form to open
         std::string param;        // Results: parameter the chosen row's id is passed as (default "id")
         std::string start;        // Folder, File: model key of a folder the browser opens in when the field is empty, e.g. a slot's media folder
+        std::vector<std::string> columns; // Results: column headings
         std::string matching;     // Folder: model key of the extensions ("zip,7z") the browser counts in each folder
         bool picker = false;      // Choice: Select opens a list of options
+        bool autoFocus = true;    // autofocus="no": never the row a screen opens on, e.g. a rarely used button listed first
         bool letterJump = false;  // Results (jump="letter"): Left/Right jump to the previous/next first letter instead of a page
         std::string preview;      // model key of a picture (absolute path) shown in a help panel while the field is focused
         Severity severity = Severity::None;  // Note: how it's drawn when the model doesn't say (severity="warning")
@@ -160,6 +162,7 @@ namespace Forms
         bool link = false;
         std::string action;   // when set, choosing the row runs this action instead of opening the field's form
         Severity severity = Severity::None;   // how detail is drawn, e.g. Warning for "Won't start"
+        std::vector<std::string> columns = {};
     };
 
     struct Rows
@@ -397,6 +400,8 @@ namespace Forms
     // Scroll by whole rows, clamped to the last page.
     inline bool canActivate(bool enabled, const std::string& problem) { return enabled && problem.empty(); }
     float scrollRows(float scroll, int direction, int rows, float rowHeight, float visibleHeight);
+
+    std::vector<float> columnWidths(float label, const std::vector<float>& values, float width, float gap);
 
     struct RowSplit
     {

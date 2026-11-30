@@ -266,6 +266,13 @@ static Test::Suite renderingSuite("rendering", [] {
         check(Forms::letterJump({}, 0, 1) == 0, "an empty list");
     });
 
+    run("result columns fit and reserve label space", [] {
+        auto wide = Forms::columnWidths(100, {40, 60}, 300, 10);
+        check(wide.size() == 3 && wide[0] == 120 && wide[1] == 40 && wide[2] == 60, "natural widths");
+        auto tight = Forms::columnWidths(200, {100, 100}, 200, 10);
+        check(tight.size() == 3 && tight[0] == 80 && tight[1] == 50 && tight[2] == 50, "clamped widths");
+    });
+
     run("a one-line edit moves its cursor: Home, End, left and right", [] {
         Forms::TextEdit edit;
         edit.set("C:\\games");

@@ -124,7 +124,7 @@ const std::set<std::string>& DownloadProvider::keys()
 {
     static const std::set<std::string> served = {
         // values
-        "supported", "unsupported", "running", "runningHere", "installingHere", "checkStatus", "hasWarnings",
+        "checkedAt", "supported", "unsupported", "running", "runningHere", "installingHere", "checkStatus", "hasWarnings",
         "retroArchInstalled", "needsRetroArch", "hasRetroArch", "name", "description", "folder", "folderPath", "system",
         "installed", "available", "size", "source", "launcher", "checks", "checksumNote", "progress", "fraction", "message",
         "isInstalled", "canInstall", "canUpdate", "isRetroArchInstalled", "coreSystem", "coreQuery", "coresStatus", "hasCoreWarnings", "coresReady",
@@ -500,11 +500,7 @@ std::string DownloadProvider::checkStatus(Forms::Severity& severity) const
              + "). RetroFE may be offline: check the connection, then Check again.";
     }
     severity = Forms::Severity::None;
-    int64_t checked = 0;
-    for (const auto& offered : releases_) {
-        if (offered.checked > 0 && (checked == 0 || offered.checked < checked)) checked = offered.checked;
-    }
-    return checked > 0 ? "Versions checked at " + clockText(checked) + "." : "";
+    return "";   // checked: the "Last checked at" row (checkedAt) says when
 }
 
 std::vector<std::string> DownloadProvider::warnings() const
@@ -625,6 +621,22 @@ std::string DownloadProvider::get(const std::string& key, const Screen& screen)
         auto found = messages_.find(packageOf(screen));
         return found != messages_.end() && !isRunningHere(screen) ? found->second.text : "";
     }
+    if (key == "checkedAt") {
+        int64_t checked = 0;
+        for (const auto& offered : releases_)
+            if (offered.checked > 0 && (checked == 0 || offered.checked < checked)) checked = offered.checked;
+        if (!checked) return "";
+        std::time_t time = static_cast<std::time_t>(checked);
+        std::tm local{};
+#ifdef _WIN32
+        localtime_s(&local, &time);
+#else
+        localtime_r(&time, &local);
+#endif
+        char text[32] = "";
+        std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
+        return text;
+    }
     if (key == "coresStatus") {
         if (stop_ && busy()) return "Stopping...";
         if (job_ == Job::Cores) return progressText();
@@ -701,6 +713,19 @@ Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const S
             row.id = entry.id;
             row.label = entry.name;
             row.detail = emulatorState(entry, row.severity);
+            row.severity = Forms::Severity::None;
+            const Downloads::Release* offered = release(entry.id);
+            std::string version = entry.installedVersion.empty() && offered ? offered->version : entry.installedVersion;
+            std::string statusText = entry.installedVersion.empty() ? "Not installed" : "Installed";
+            if (offered && offered->updateAvailable && !entry.installedVersion.empty()) {
+                statusText = "Needs update";
+                row.severity = Forms::Severity::Warning;
+            } else if (!entry.available || (offered && offered->version.empty() && !offered->error.empty())) {
+                statusText = emulatorState(entry, row.severity);
+            }
+            if ((job_ == Job::Check || job_ == Job::FreshCheck) && !offered && entry.available) statusText = "Checking...";
+            if (job_ == Job::Install && jobTarget_ == entry.id) statusText = "Installing...";
+            row.columns = { version, statusText };
             result.items.push_back(row);
         }
     }
@@ -729,8 +754,11 @@ Forms::Rows DownloadProvider::rows(const std::string& key, size_t limit, const S
             Forms::Row row;
             row.id = listed.core;
             row.label = listed.name;
-            row.detail = listed.installedVersion.empty() ? "Not installed"
-                       : "Installed " + listed.installedVersion + (listed.updateAvailable ? ", " + listed.version + " available" : "");
+            row.detail = listed.installedVersion.empty() ? "Not installed" : "Installed " + listed.installedVersion + (listed.updateAvailable ? ", " + listed.version + " available" : "");
+            row.columns = { listed.installedVersion.empty() ? listed.version : listed.installedVersion,
+                            listed.installedVersion.empty() ? "Not installed" : listed.updateAvailable ? "Needs update" : "Installed" };
+            if (listed.updateAvailable && !listed.installedVersion.empty()) row.severity = Forms::Severity::Warning;
+            if (job_ == Job::InstallCore && jobTarget_ == listed.core) row.columns[1] = "Installing...";
             result.items.push_back(row);
         }
     }

@@ -295,12 +295,12 @@ bool FormWidget::editingMultiline() const
 float FormWidget::multilineWidth(const Field& field) const
 {
     // Beside the label like other values, or the whole width without one
-    return field.label.empty() ? contentWidth() : contentWidth() - labelWidth();
+    return std::max(0.0f, (field.label.empty() ? contentWidth() : contentWidth() - labelWidth()) - (style_.textInset < 0 ? fontSize() * 0.35f : style_.textInset));
 }
 
 void FormWidget::addWrapped(RowKind kind, const std::string& text, bool indent, bool isError, Forms::Severity severity)
 {
-    float width = indent ? contentWidth() - labelWidth() : contentWidth();
+    float width = std::max(0.0f, (indent ? contentWidth() - labelWidth() : contentWidth()) - (style_.textInset < 0 ? fontSize() * 0.35f : style_.textInset));
     if (kind == RowKind::Note) {
         width /= noteScale;   // notes are drawn smaller, so more fits on a line
     }
@@ -335,6 +335,27 @@ void FormWidget::addResults(const Field& field)
     if (!note.empty()) {
         addWrapped(RowKind::Note, note, false);
     }
+    std::vector<float> widths;
+    if (!field.columns.empty()) {
+        float size = fontSize();
+        float label = 0.0f;
+        std::vector<float> values(field.columns.size(), 0.0f);
+        for (size_t i = 0; i < values.size(); ++i)
+            values[i] = painter_.textWidthWith(headerFont_, field.columns[i], size * noteScale);
+        for (const auto& item : results.items) {
+            label = std::max(label, painter_.textWidth(item.label, size));
+            for (size_t i = 0; i < values.size() && i < item.columns.size(); ++i)
+                values[i] = std::max(values[i], painter_.textWidthWith(detailFont_, item.columns[i], size));
+        }
+        float inset = style_.textInset < 0 ? size * 0.35f : style_.textInset;
+        float columnGap = style_.columnGap < 0 ? size * 1.5f : style_.columnGap;
+        widths = Forms::columnWidths(label, values, std::max(0.0f, contentWidth() - inset), columnGap);
+        Row header;
+        header.kind = RowKind::Header;
+        header.columns = field.columns;
+        header.columnWidths = widths;
+        rows_.push_back(std::move(header));
+    }
     bool thumbnails = std::any_of(results.items.begin(), results.items.end(),
                                   [](const Forms::Row& item) { return !item.image.empty(); });
     rows_.reserve(rows_.size() + results.items.size());
@@ -346,6 +367,8 @@ void FormWidget::addResults(const Field& field)
         row.params = Forms::rowParams(field, item);
         row.text = std::move(item.label);
         row.detail = std::move(item.detail);
+        row.columns = std::move(item.columns);
+        row.columnWidths = widths;
         row.image = std::move(item.image);
         row.link = item.link;
         row.action = std::move(item.action);
@@ -365,7 +388,7 @@ void FormWidget::addValue(const Field& field)
     // The first line goes next to the label, the rest under it
     Forms::Severity severity = model_->severity(field.bind);
     bool first = true;
-    for (const std::string& line : wrap(value, contentWidth() - labelWidth())) {
+    for (const std::string& line : wrap(value, std::max(0.0f, contentWidth() - labelWidth() - (style_.textInset < 0 ? fontSize() * 0.35f : style_.textInset)))) {
         Row row;
         row.kind = RowKind::Value;
         row.field = first ? &field : nullptr;
@@ -713,9 +736,16 @@ void FormWidget::resolveFocus(int previousFocus, int previousBar)
         std::vector<const Field*> fields;
         std::vector<bool> focusable;
         for (const Row& row : rows_) { fields.push_back(row.field); focusable.push_back(row.focusable); }
+        bool skipped = false;
+        for (size_t i = 0; i < fields.size(); ++i) {
+            if (fields[i] && !fields[i]->autoFocus) { focusable[i] = false; skipped = true; }
+        }
         int chosen = Forms::initialFocusIndex(fields, focusable, form_->focus, -1);
         if (chosen >= 0 && fields[chosen] && Forms::fieldMatches(*fields[chosen], form_->focus))
             wantedFocus_ = form_->focus;
+        else if (skipped && chosen >= 0 && fields[chosen])   // past the autofocus="no" rows
+            wantedFocus_ = !fields[chosen]->action.empty() ? fields[chosen]->action
+                         : !fields[chosen]->bind.empty() ? fields[chosen]->bind : fields[chosen]->open;
         else
             wantedFocus_.clear();
         for (const auto& button : bar_) {
@@ -1884,8 +1914,11 @@ void FormWidget::draw()
     const float pinnedHeight = barHeight();
     const float visible = height - hintsHeight - statusHeight - pinnedHeight;
     const float textOffset = (row - size) / 2.0f;
-    const float valueX = left + labelWidth();
-    const float valueWidth = width - labelWidth();
+    const float inset = std::max(0.0f, style_.textInset < 0 ? size * 0.35f : style_.textInset);
+    const float textLeft = left + inset;
+    const float textWidth = std::max(0.0f, width - inset);
+    const float valueX = left + labelWidth() + inset;
+    const float valueWidth = std::max(0.0f, width - labelWidth() - inset);
     const float gap = size * 0.5f;
     const float scale = pixelScale();
 
@@ -2017,7 +2050,16 @@ void FormWidget::draw()
         }
         case RowKind::Header: {
             float headerSize = size * noteScale;
-            painter_.textWith(headerFont_, r.text, left, y + (row - headerSize) / 2.0f, width, headerSize, style_.headerAlpha);
+            painter_.textWith(headerFont_, r.text, textLeft, y + (row - headerSize) / 2.0f, textWidth, headerSize, style_.headerAlpha);
+            if (!r.columnWidths.empty()) {
+                float x = textLeft + r.columnWidths[0];
+                float cg = style_.columnGap < 0 ? size * 1.5f : style_.columnGap;
+                for (size_t c = 0; c < r.columns.size(); ++c) {
+                    x += cg;
+                    painter_.textWith(headerFont_, r.columns[c], x, y + (row - headerSize) / 2.0f, r.columnWidths[c + 1], headerSize, style_.headerAlpha);
+                    x += r.columnWidths[c + 1];
+                }
+            }
             if (style_.separatorAlpha > 0.0f) {
                 painter_.rect(left, y + row - line, width, line, style_.separator, style_.separatorAlpha);
             }
@@ -2027,8 +2069,8 @@ void FormWidget::draw()
             // isError marks a question that needs an answer, e.g. a confirmation
             float noteSize = size * noteScale;
             float noteY = y + (row - noteSize) / 2.0f;
-            float noteX = r.indent ? valueX : left;
-            float noteWidth = r.indent ? valueWidth : width;
+            float noteX = r.indent ? valueX : textLeft;
+            float noteWidth = r.indent ? valueWidth : textWidth;
             if (r.isError) {
                 painter_.textWith(errorFont_, r.text, noteX, noteY, noteWidth, noteSize, 1.0f);
             }
@@ -2043,12 +2085,12 @@ void FormWidget::draw()
         }
         case RowKind::Value:
             if (r.field) {
-                painter_.text(r.field->label, left, textY, labelWidth() - gap, size, false, 1.0f);
+                painter_.text(r.field->label, textLeft, textY, std::max(0.0f, labelWidth() - gap - inset), size, false, 1.0f);
             }
             painter_.textWith(severityFont(r.severity, nullptr), r.text, valueX, textY, valueWidth, size, 1.0f);
             break;
         case RowKind::Item: {
-            float x = left;
+            float x = textLeft;
             if (r.thumbnail) {
                 float thumbWidth = row * 1.4f;
                 float thumbHeight = row * 0.84f;
@@ -2063,6 +2105,20 @@ void FormWidget::draw()
                     drawPicture(thumbnail, x, thumbY, thumbWidth, thumbHeight, true, false);
                 }
                 x += thumbWidth + gap;
+            }
+            if (!r.columnWidths.empty()) {
+                painter_.text(r.text, x, textY, r.columnWidths[0], size, focused, 1.0f);
+                x = textLeft + r.columnWidths[0];
+                float cg = style_.columnGap < 0 ? size * 1.5f : style_.columnGap;
+                for (size_t c = 1; c < r.columnWidths.size(); ++c) {
+                    x += cg;
+                    if (c <= r.columns.size()) {
+                        bool last = c + 1 == r.columnWidths.size();
+                        painter_.textWith(last ? severityFont(r.severity, detailFont_) : detailFont_, r.columns[c - 1], x, textY, r.columnWidths[c], size, last && r.severity != Forms::Severity::None ? 1.0f : style_.rowDetailAlpha);
+                    }
+                    x += r.columnWidths[c];
+                }
+                break;
             }
             // A row standing for a screen to go to ends in the link marker, as a link does
             float right = left + width;
@@ -2096,11 +2152,11 @@ void FormWidget::draw()
         }
         case RowKind::Progress: {
             auto progress = Forms::parseProgress(r.value);
-            float x = r.field->label.empty() ? left : valueX;
+            float x = r.field->label.empty() ? textLeft : valueX;
             float w = r.field->label.empty() ? width : valueWidth;
             float h = row * std::clamp(style_.progressHeight, 0.0f, 1.0f);
             float barY = y + (row - h) / 2.0f;
-            if (!r.field->label.empty()) painter_.text(r.field->label, left, textY, labelWidth(), size, false, 1.0f);
+            if (!r.field->label.empty()) painter_.text(r.field->label, textLeft, textY, std::max(0.0f, labelWidth() - inset), size, false, 1.0f);
             painter_.rect(x, barY, w, h, style_.progressBackground, style_.progressBackgroundAlpha);
             float start = 0.0f, fill = progress.fraction;
             if (progress.kind == Forms::ProgressKind::Busy) { fill = 0.25f; start = (SDL_GetTicks() % 1500) / 1500.0f * (1.0f - fill); }
@@ -2111,7 +2167,7 @@ void FormWidget::draw()
             const Field& field = *r.field;
             bool labelled = !field.label.empty();
             if (labelled && inView) {
-                painter_.text(field.label, left, textY, labelWidth() - gap, size, false, 1.0f);
+                painter_.text(field.label, textLeft, textY, std::max(0.0f, labelWidth() - gap - inset), size, false, 1.0f);
             }
             // Loaded at the size addImage asked for; cut off where its rows are scrolled out
             float boxWidth = labelled ? valueWidth : width;
@@ -2124,7 +2180,7 @@ void FormWidget::draw()
         case RowKind::Spacer:
             break;
         case RowKind::TextLine:
-            drawTextLine(r, r.field->label.empty() ? left : valueX, textY, highlighted, r.enabled ? 1.0f : style_.disabledAlpha);
+            drawTextLine(r, r.field->label.empty() ? textLeft : valueX, textY, highlighted, r.enabled ? 1.0f : style_.disabledAlpha);
             break;
         case RowKind::Field: {
             const Field& field = *r.field;
@@ -2133,9 +2189,9 @@ void FormWidget::draw()
             if (focused && !r.problem.empty()) {
                 alpha = std::max(alpha, 0.6f);
             }
-            painter_.text(field.label, left, textY, labelWidth() - gap, size, focused, alpha);
+            painter_.text(field.label, textLeft, textY, std::max(0.0f, labelWidth() - gap - inset), size, focused, alpha);
             if (isMultiline(&field)) {
-                drawTextLine(r, field.label.empty() ? left : valueX, textY, focused, alpha);
+                drawTextLine(r, field.label.empty() ? textLeft : valueX, textY, focused, alpha);
                 break;
             }
             float fieldValueWidth = valueWidth;

@@ -30,7 +30,7 @@ const char* const emulatorsForm = R"(
   <note bind="emulator:status"/>
   <link label="Add a launcher" open="emulator-new"/>
   <text label="Search" bind="emulator:query" live="yes" hint="Launcher, program or system"/>
-  <results bind="emulator:search" open="emulator" empty="No launchers match."/>
+  <results columns="Used by|Status" bind="emulator:search" open="emulator" empty="No launchers match."/>
   <link label="Used but not defined" open="emulators-unresolved" status="emulator:unresolvedCount" visibleWhen="emulator:hasManyUnresolved"/>
   <section label="Used but not defined" visibleWhen="emulator:hasFewUnresolved">
     <note bind="emulator:unresolvedNote"/>
