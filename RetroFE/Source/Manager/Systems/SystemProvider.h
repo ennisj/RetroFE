@@ -82,6 +82,7 @@ namespace Manager
         void refresh() override;
         void update(float) override { updateImport(); }
         bool backgroundWork() const override;
+        std::string doneMessage(const Screen& screen) const override;
         void enter(const Screen& screen) override;
         std::string leaving(const Screen& screen) override;
         bool unsaved(const Screen& screen) override;

@@ -2613,3 +2613,13 @@ bool Manager::SystemProvider::backgroundWork() const
 {
     return import_.status().running;
 }
+
+std::string Manager::SystemProvider::doneMessage(const Screen& screen) const
+{
+    // Add games' result ("Copied 12 games...") is a note on its screen
+    const std::string suffix = "-add-games";
+    const bool addGames = screen.form.size() > suffix.size()
+        && screen.form.compare(screen.form.size() - suffix.size(), suffix.size(), suffix) == 0;
+    GameImport::Status status = import_.status();
+    return addGames && !status.running && status.changed ? status.message : "";
+}

@@ -95,6 +95,10 @@ namespace Manager
         // Called every frame while the manager is open, for work done a bit at
         // a time (e.g. scanning a folder). Keep each call short.
         virtual bool backgroundWork() const { return false; }
+        // What the screen last said it finished ("Copied 12 games..."), when
+        // that's on the screen rather than the status line: an automatic reload
+        // starts the screen afresh, so the manager shows it after the reload
+        virtual std::string doneMessage(const Screen& screen) const { (void)screen; return ""; }
         virtual void update(float dt) { (void)dt; }
 
         // Bump this when values change by themselves (e.g. update() found

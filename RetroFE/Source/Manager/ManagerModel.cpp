@@ -186,6 +186,15 @@ void ManagerModel::update(float dt)
     }
 }
 
+std::string ManagerModel::doneMessage(const Manager::Screen& screen) const
+{
+    for (const auto& entry : providers_) {
+        std::string message = entry.second->doneMessage(screen);
+        if (!message.empty()) return message;
+    }
+    return "";
+}
+
 bool ManagerModel::backgroundWork() const
 {
     for (const auto& entry : providers_) {
