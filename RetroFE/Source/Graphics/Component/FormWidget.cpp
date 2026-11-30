@@ -2327,15 +2327,20 @@ void FormWidget::draw()
             if (focused && !r.problem.empty()) {
                 alpha = std::max(alpha, 0.6f);
             }
-            painter_.text(field.label, textLeft, textY, std::max(0.0f, labelWidth() - gap - inset), size, focused, alpha);
+            bool isLink = field.type == FieldType::Link;
+            const float markerWidth = isLink && !style_.linkMarker.empty() ? painter_.textWidthWith(detailFont_, style_.linkMarker, size) : 0.0f;
+            // A link without a status or a button has nothing beside its label,
+            // so the label has the row up to the link marker, not just the label column
+            const bool labelAlone = (isLink || field.type == FieldType::Button) && r.value.empty() && field.hint.empty();
+            const float labelRoom = labelAlone ? width - inset - (markerWidth > 0.0f ? markerWidth + gap : 0.0f)
+                                               : labelWidth() - gap - inset;
+            painter_.text(field.label, textLeft, textY, std::max(0.0f, labelRoom), size, focused, alpha);
             if (isMultiline(&field)) {
                 drawTextLine(r, field.label.empty() ? textLeft : valueX, textY, focused, alpha);
                 break;
             }
             float fieldValueWidth = valueWidth;
-            bool isLink = field.type == FieldType::Link;
-            if (isLink && !style_.linkMarker.empty()) {
-                float markerWidth = painter_.textWidthWith(detailFont_, style_.linkMarker, size);
+            if (markerWidth > 0.0f) {
                 if (focused) {
                     painter_.text(style_.linkMarker, left + width - markerWidth, textY, markerWidth, size, true, alpha);
                 }
