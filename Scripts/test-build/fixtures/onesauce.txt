@@ -7,6 +7,8 @@
 @target install
 @root appdata/retrofe
 @set appdata/retrofe/settings.conf layout = Aeon Nox
+# Home (Settings, Manage, Browse) first: OneSauce has no way into Manage; Browse opens its Main menu
+@set appdata/retrofe/settings.conf homeMenu = yes
 
 [appdata => appdata/retrofe/]
 settings.conf
@@ -2444,3 +2446,4 @@ collections/THEMES/medium_artwork/logo/Aeon Nox.png
 collections/THEMES/medium_artwork/marquee/Aeon Nox.png
 collections/THEMES/medium_artwork/story/Aeon Nox.txt
 collections/THEMES/medium_artwork/video/Aeon Nox.mp4
+bios/neogeo.zip

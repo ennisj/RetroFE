@@ -34,12 +34,32 @@ Manifest directives can appear alongside entries:
 
 ## OneSauce install
 
-`RetroFE-OnesaUCE` uses OneSauce's own folder layout, settings, menus, collections and themes. Its RetroFE root is `appdata\retrofe`, and its executable is `appdata\retrofe\retrofe\retrofe.exe`. Once the separately supplied `fixtures/onesauce.txt` manifest is available, inspect the source and then stage it:
+`RetroFE-OnesaUCE` runs OneSauce's own data: its `settings.conf`, `controls.conf`, menus, collections and the Aeon Nox theme, in OneSauce's folder layout, so its `%RETROFE_PATH%/../..` paths work unchanged. The RetroFE root is `appdata\retrofe` and the program is `appdata\retrofe\retrofe\retrofe.exe` (`retrofe-root.txt` tells `deploy_test_build.py`). Only two settings differ from OneSauce: `layout = Aeon Nox` and `homeMenu = yes` (so Manage can be reached; Browse opens OneSauce's Main menu). Only `menu/<entry>.txt` files are staged, never `menu.txt` (which wins over `menu/` and lists the owner's test entries), so each menu shows just what was staged.
+
+Round 47 stages the whole menu tree with one entry in each submenu: Nintendo Entertainment System (1 CONSOLES), Sinclair ZX Spectrum (1 COMPUTERS), Nintendo Game Boy (1 HANDHELDS), and under 1 ARCADES the MAME games of 1 Fighting, Nichibutsu, Williams Classics and Trackball (1 COLLECTIONS), which 02 ARCADE ALL lists together; THEMES lists Aeon Nox. About 9.7 GB.
 
 ```sh
 python3 Scripts/test-build/make_test_install.py --fixtures onesauce --dry-run
-python3 Scripts/test-build/make_test_install.py --fixtures onesauce --path /mnt/remotes/JOHN-DESKTOP_retrofe
+python3 Scripts/test-build/make_test_install.py --fixtures onesauce --install RetroFE-OnesaUCE --path /mnt/remotes/JOHN-DESKTOP_retrofe
+python3 Scripts/test-build/deploy_test_build.py --install RetroFE-OnesaUCE --path /mnt/remotes/JOHN-DESKTOP_retrofe
 ```
+
+The manifest was generated from the share's `.sub` lists (the games present and not in MAME's exclude list, without the 7 whose OneSauce launcher isn't lr-mame2003_plus or lr-fbneo). On the PC, start `RetroFE-OnesaUCE\appdata\retrofe\retrofe\retrofe.exe`:
+
+1. Browse: Aeon Nox draws OneSauce's Main menu; go through every submenu down to each list and back (Escape or F11 is Back).
+2. Manage > Launchers > **Used but not defined** lists the launchers the collections name. Create each with that exact name, through **Add a launcher**: Emulator > RetroArch (install it the first time, then Apply), Core > the core below (install, Apply), Create.
+
+   | Launcher | Core | Used by |
+   |---|---|---|
+   | lr-fceumm | fceumm | NES |
+   | lr-nestopia | nestopia | 19 NES games OneSauce starts with it |
+   | lr-fuse | fuse | ZX Spectrum |
+   | lr-gambatte | gambatte | Game Boy |
+   | lr-mame2003_plus | mame2003_plus | the arcade lists |
+   | lr-fbneo | fbneo | 84 arcade games OneSauce starts with it (Neo Geo and others) |
+
+3. Copy `RetroFE-OnesaUCE\base_assets\bios\neogeo.zip` into `RetroFE-OnesaUCE\appdata\retrofe\emulators\RetroArch\system\` (the Neo Geo games need it).
+4. Start a game from each list, including a Neo Geo one (e.g. King of Fighters 98 under 1 Fighting), and check artwork, videos and titles in the lists.
 
 ## Large install
 
