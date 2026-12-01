@@ -121,6 +121,47 @@ class TestBuild(Fixture, unittest.TestCase):
         self.assertEqual((bare / 'keep').read_text(), 'bare')
         self.assertEqual([p.name for p in bare.iterdir()], ['keep'])
 
+    def test_install_manifest_and_marker_deployment(self):
+        assets = self.root / 'assets'
+        assets.mkdir()
+        (assets / 'theme').write_bytes(b'asset')
+        appdata = self.root / 'appdata'
+        appdata.mkdir()
+        (appdata / 'settings.conf').write_bytes(b'\xef\xbb\xbflayout = old # comment\r\n layout=duplicate\r\n# layout = ignored\r\n')
+        self.manifest.write_text('@target install\n@root appdata/retrofe\n@set appdata/retrofe/settings.conf layout = Aeon Nox\n@set appdata/retrofe/settings.conf other = yes\n[appdata => appdata/retrofe/]\nsettings.conf\n[base_assets => base_assets/]\ntheme\n')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.run_make('--appdata', str(appdata), '--base-assets', str(assets)), 0)
+        install = self.drive / 'RetroFE-Starter'
+        settings = install / 'appdata/retrofe/settings.conf'
+        self.assertEqual(settings.read_bytes(), b'\xef\xbb\xbflayout = Aeon Nox\r\n#  layout=duplicate\r\n# layout = ignored\r\nother = yes\r\n')
+        self.assertEqual((install / 'base_assets/theme').read_bytes(), b'asset')
+        self.assertEqual((install / 'retrofe-root.txt').read_text(), 'appdata/retrofe\n')
+        exe = install / 'appdata/retrofe/retrofe/retrofe.exe'
+        self.assertEqual(exe.read_bytes(), b'exe')
+        self.assertNotIn('Manage > Add games', out.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.run_make('--appdata', str(appdata), '--base-assets', str(assets)), 0)
+        self.assertIn('skipped 1 files', out.getvalue())
+        self.assertEqual(deploy.discover_installs(testdrive.Local(str(self.drive))), ['RetroFE-Starter'])
+        exe.write_bytes(b'old')
+        with patch.object(sys, 'argv', ['deploy', '--path', str(self.drive), '--install', 'RetroFE-Starter']):
+            self.assertEqual(deploy.main(), 0)
+        self.assertEqual(exe.read_bytes(), b'exe')
+
+    def test_directive_errors_and_base_assets_overlap(self):
+        for content in ['@target fixtures', '@target install\n@target install', '@root ../bad',
+                        '@root a/\n', '@unknown x', '@set missing key = value',
+                        '@set file bad', '@target install\n@root appdata/retrofe\na => appdata/retrofe/retrofe/x']:
+            with self.subTest(content=content):
+                self.manifest.write_text(content + '\n')
+                with self.assertRaisesRegex(ValueError, r'line \d+'):
+                    maker.manifest(self.manifest)
+        self.manifest.write_text('[base_assets]\nmissing ?\n')
+        with patch.object(sys, 'argv', ['make', '--fixtures', 'starter', '--path', str(self.drive), '--source', str(self.source), '--base-assets', str(self.drive)]):
+            self.assertEqual(maker.main(), 1)
+
     def test_local_copy_uses_copyfile(self):
         source = self.source / 'NES/roms/a.nes'
         dest = str(self.drive / 'file')

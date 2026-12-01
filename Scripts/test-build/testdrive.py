@@ -102,9 +102,10 @@ def check_dlls():
         sys.exit(f'no RetroFE DLLs in {DLLS} (a submodule: run this from a checkout that has it)')
 
 
-def deploy_build(drive, install, build):
+def deploy_build(drive, install, build, root=None):
+    destination = posixpath.join(install, root) if root else install
     archive, names, label = build
-    if not drive.exists(drive.join(install, 'retrofe', 'SDL2.dll')):
+    if not drive.exists(drive.join(destination, 'retrofe', 'SDL2.dll')):
         # A new install: RetroFE's DLLs, as releases ship them
         check_dlls()
         count = 0
@@ -112,7 +113,7 @@ def deploy_build(drive, install, build):
             if entry in SKIP or os.path.isdir(os.path.join(DLLS, entry)):
                 continue
             with open(os.path.join(DLLS, entry), 'rb') as f:
-                write(drive, drive.join(install, 'retrofe', entry), f.read())
+                write(drive, drive.join(destination, 'retrofe', entry), f.read())
             count += 1
         print(f'{install}: added RetroFE\'s {count} DLLs and fonts')
     try:
@@ -120,10 +121,10 @@ def deploy_build(drive, install, build):
         for name in sorted(names, key=lambda n: n != 'retrofe/retrofe.exe'):
             if name == 'BUILD.txt':
                 continue
-            write(drive, drive.join(install, name), archive.read(name))
+            write(drive, drive.join(destination, name), archive.read(name))
     except OSError as e:
         print(f'{install}: not updated ({e}). Is RetroFE running from it? Close it and run this again.')
         return False
-    write(drive, drive.join(install, 'retrofe', 'BUILD.txt'), archive.read('BUILD.txt'))
+    write(drive, drive.join(destination, 'retrofe', 'BUILD.txt'), archive.read('BUILD.txt'))
     print(f'{install}: now {label}')
     return True
