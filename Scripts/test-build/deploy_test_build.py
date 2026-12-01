@@ -8,7 +8,8 @@ from testdrive import Local, Smb, prepare_build, deploy_build
 def discover_installs(drive):
     return sorted(name for name in drive.listdir(drive.root)
                   if name.startswith('RetroFE-') and drive.isdir(drive.join(name))
-                  and drive.exists(drive.join(name, 'retrofe', 'retrofe.exe'))) or ['RetroFE-Bare']
+                  and (drive.exists(drive.join(name, 'retrofe', 'retrofe.exe'))
+                       or drive.exists(drive.join(name, 'retrofe-root.txt')))) or ['RetroFE-Bare']
 
 
 def main():
@@ -30,8 +31,18 @@ def main():
     failed = []
     for install in installs:
         try:
-            if not deploy_build(drive, install, build): failed.append(install)
-        except (OSError, SystemExit) as e:
+            marker = drive.join(install, 'retrofe-root.txt')
+            if drive.exists(marker):
+                from make_test_install import valid_path
+                with drive.open(marker, 'rb') as f:
+                    root = f.read().decode('utf-8-sig').strip()
+                if not valid_path(root) or root.endswith('/'):
+                    raise ValueError('invalid retrofe-root.txt')
+                success = deploy_build(drive, install, build, root)
+            else:
+                success = deploy_build(drive, install, build)
+            if not success: failed.append(install)
+        except (OSError, ValueError, UnicodeError, SystemExit) as e:
             print(f'{install}: not updated ({e})', file=sys.stderr)
             failed.append(install)
     if failed:
