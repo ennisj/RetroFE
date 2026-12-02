@@ -991,6 +991,17 @@ void FormWidget::moveFocus(int direction)
         scroll_ = Forms::scrollRows(scroll_, direction, static_cast<int>(rows_.size()), rowHeight(), pageRows_ * rowHeight());
         return;
     }
+    if (barFocus_ >= 0) {
+        // Up and Down go along the bar before leaving it, so a pad or keys
+        // reach every button, the back button at its end included
+        std::vector<bool> enabled;
+        for (const BarButton& button : bar_) enabled.push_back(button.enabled);
+        int next = Forms::nextBarButton(enabled, barFocus_, direction);
+        if (next >= 0) {
+            focusBar(next);
+            return;
+        }
+    }
     Forms::FocusMove move = Forms::moveFocus(focusableRows(), focus_, barFocus_ >= 0, barCanFocus() ? static_cast<int>(bar_.size()) : 0,
                                              direction, rowOf(returnField_, returnItem_));
     if (move.bar) {

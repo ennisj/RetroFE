@@ -550,6 +550,9 @@ namespace Forms
     FocusMove refocusBar(const std::vector<FocusTarget>& rows, int returnRow, FocusTarget replacement);
 
     FocusMove moveFocus(const std::vector<bool>& focusable, int current, bool inBar, int barSize, int direction, int returnRow = -1);
+    // Up and Down inside the bar: the next button that takes focus that way
+    // (Down from Save reaches Close), or -1 past its end, where moveFocus goes on
+    int nextBarButton(const std::vector<bool>& enabled, int current, int direction);
 
     // The jump control (pageDown) from the rows: into the bar if there's one,
     // else a page further down (pageRows rows) at the nearest row that can

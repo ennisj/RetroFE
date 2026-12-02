@@ -126,7 +126,8 @@ Down** (the `pageDown` control: the keyboard's Page Down, or the right shoulder
 button on a pad with RetroFE's built-in controls) jumps to the bar's first
 button that can run now without asking to confirm, when there is one;
 **Page Up** goes back to where you were. Inside a results list, Page Up/Down move a page; at the first row Page Up moves above the list, and at the last row Page Down jumps to the bar. A choice with a dropdown opens beside its field, below when there is room and otherwise above. Select opens it; Up/Down move, Page Up/Down or Left/Right page, letter controls jump letters, Select chooses and Back cancels. Down past the last row, or Up past the
-first, also goes into the bar, and Left/Right move along it. The hints say where
+first, also goes into the bar; Left/Right, or Up/Down, move along it, and Down past
+its last button (the back button) goes round to the top. The hints say where
 the jump goes ("Page down: Save"), in green once something you changed can be saved; without
 a bar, Page Up and Page Down move a page. A button that can't run now is
 dimmed, and says why while it's focused (in the hints, or the help panel).
