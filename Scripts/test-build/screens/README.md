@@ -13,6 +13,7 @@ Run `RETROFE_KEEP_FIRST_SETUP=/path/to/empty-destination retrofe_tests` to retai
 Scripts use one command per line; blank lines and lines starting with `#` are ignored:
 
 - `wait SECONDS`, `wait-drawn [TIMEOUT]` (until the window shows anything; default 60 seconds), `wait-log TEXT [TIMEOUT]` (default 30 seconds; a trailing number is interpreted as the timeout; RetroFE logs little at its default level)
+- `prepare-remove PATTERN` (delete the install's files matching a glob) and `prepare-attrs PATH ELEMENT NAME=VALUE...` (set attributes on the first `<ELEMENT>` of an XML file, such as a test-only copy of a layout's menu settings) change the install before RetroFE starts; they must come before every other command
 - `key NAME [xN] [hold SECONDS]` (default hold 0.1 seconds), `type TEXT`
 - `shot NAME`, `expect-file PATH [TEXT]`, `expect-log TEXT`, `quit` (nothing may follow `quit`)
 - `click X Y` posts a left click at client-area fractions from 0 to 1. Posted clicks reach layout-drawn forms; they do not reach ImGui.

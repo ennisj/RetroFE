@@ -1,0 +1,113 @@
+# soft-fail
+# Round 48 (this repo's Aeon Nox): Left/Right taps at human speed on Browse's main menu, Aeon Nox's
+# horizontal wheel of system logos. Each tap must move the wheel one item, with a press
+# during a scroll still counted. Taps are held 0.08-0.12 s and start about 0.3-0.7 s
+# apart (a shot after each takes 0.1-0.3 s). The starter has three systems, so the
+# settled screen after a burst must match the reference shot of the item it ends on.
+# The starter's system logos are stand-in files that don't load: without them the wheel
+# shows the names (textFallback="true"), which the pictures can be checked by.
+prepare-remove collections/*/system_artwork/logo.png
+wait-drawn
+wait 2
+key Escape
+wait 2
+# Home's Browse opens Main
+key Return
+wait 3
+shot item-1
+key Right
+wait 2
+shot item-2
+key Right
+wait 2
+shot item-3
+key Right
+wait 2
+# Three Rights, one at a time, go round to the first again
+expect-same item-1 0.05 0.05 0.70 0.36
+expect-same item-1 0 0.77 1 0.92
+# Four Rights: item 2
+key Right hold 0.1
+shot r4-1
+wait 0.15
+key Right hold 0.11
+shot r4-2
+wait 0.21
+key Right hold 0.12
+shot r4-3
+wait 0.17
+key Right hold 0.11
+shot r4-4
+wait 0.16
+wait 1.5
+shot after-4-rights
+# Five Lefts: item 3
+key Left hold 0.12
+shot l5-1
+wait 0.41
+key Left hold 0.08
+shot l5-2
+wait 0.33
+key Left hold 0.09
+shot l5-3
+wait 0.28
+key Left hold 0.11
+shot l5-4
+wait 0.15
+key Left hold 0.09
+shot l5-5
+wait 0.13
+wait 1.5
+shot after-5-lefts
+# Seven quicker Rights: item 1
+key Right hold 0.08
+shot r7-1
+wait 0.15
+key Right hold 0.09
+shot r7-2
+wait 0.08
+key Right hold 0.11
+shot r7-3
+wait 0.11
+key Right hold 0.09
+shot r7-4
+wait 0.12
+key Right hold 0.11
+shot r7-5
+wait 0.1
+key Right hold 0.11
+shot r7-6
+wait 0.24
+key Right hold 0.1
+shot r7-7
+wait 0.11
+wait 1.5
+shot after-7-rights
+# Mixed, two more Rights than Lefts: item 3
+key Right hold 0.09
+shot mix-1
+wait 0.33
+key Right hold 0.09
+shot mix-2
+wait 0.24
+key Left hold 0.11
+shot mix-3
+wait 0.37
+key Right hold 0.09
+shot mix-4
+wait 0.23
+key Left hold 0.09
+shot mix-5
+wait 0.2
+key Left hold 0.1
+shot mix-6
+wait 0.14
+key Right hold 0.08
+shot mix-7
+wait 0.15
+key Right hold 0.09
+shot mix-8
+wait 0.29
+wait 1.5
+shot after-mixed
+quit

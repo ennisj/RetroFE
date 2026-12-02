@@ -114,6 +114,38 @@ class ScreensTests(unittest.TestCase):
         self.assertTrue(result['steps'][0]['ok'])
         self.assertGreaterEqual(len(polls), 3)
 
+    def test_prepare_commands(self):
+        """prepare-* commands come first and change the install before RetroFE starts."""
+        steps = screens.parse_script('prepare-remove collections/*/logo.png\n'
+                                     'prepare-attrs "layouts/Aeon Nox/x.xml" menu scrollTime=.35 algorithm=easeincircular\nwait 1\n')
+        self.assertEqual(steps[0]['args'], ['collections/*/logo.png'])
+        self.assertEqual(steps[1]['args'], ['layouts/Aeon Nox/x.xml', 'menu', [('scrollTime', '.35'), ('algorithm', 'easeincircular')]])
+        for script in ('wait 1\nprepare-remove x\n', 'prepare-remove ../x\n', 'prepare-remove a b\n',
+                       'prepare-attrs x.xml menu\n', 'prepare-attrs x.xml menu a="b"\n', 'prepare-attrs x.xml menu a=<\n'):
+            with self.subTest(script=script), self.assertRaises(ValueError):
+                screens.parse_script(script)
+        xml = '<layout>\n  <!-- a menu -->\n  <menu type="custom" scrollTime=".2" minScrollTime=\'0.1\'>\n    <item/>\n  </menu>\n  <menu scrollTime="1"/>\n</layout>\n'
+        changed = screens.set_attributes(xml, 'menu', [('scrollTime', '.35'), ('minScrollTime', '0'), ('algorithm', 'easeincircular')])
+        self.assertIn('<menu type="custom" scrollTime=".35" minScrollTime="0" algorithm="easeincircular">', changed)
+        self.assertIn('<menu scrollTime="1"/>', changed)
+        self.assertEqual(screens.set_attributes('<menu/>', 'menu', [('a', '1')]), '<menu a="1"/>')
+        with self.assertRaises(ValueError):
+            screens.set_attributes('<menus/>', 'menu', [('a', '1')])
+
+        root = self.root / 'install'
+        (root / 'collections' / 'A').mkdir(parents=True)
+        (root / 'collections' / 'A' / 'logo.png').write_bytes(b'x')
+        (root / 'collections' / 'B').mkdir()
+        (root / 'collections' / 'B' / 'keep.png').write_bytes(b'x')
+        layout = root / 'layouts' / 'Aeon Nox'
+        layout.mkdir(parents=True)
+        (layout / 'x.xml').write_bytes(b'\xef\xbb\xbf<menu scrollTime=".2">\r\n</menu>\r\n')
+        self.assertEqual(screens.prepare(root, steps[0]), 'removed 1 file(s)')
+        self.assertFalse((root / 'collections' / 'A' / 'logo.png').exists())
+        self.assertTrue((root / 'collections' / 'B' / 'keep.png').exists())
+        screens.prepare(root, steps[1])
+        self.assertEqual((layout / 'x.xml').read_bytes(), b'\xef\xbb\xbf<menu scrollTime=".35" algorithm="easeincircular">\r\n</menu>\r\n')
+
     def test_click_parse(self):
         self.assertEqual(screens.parse_script('click 0 1')[0]['args'], [0.0, 1.0])
         self.assertEqual(screens.parse_script('click 0.25 0.75')[0]['args'], [0.25, 0.75])
