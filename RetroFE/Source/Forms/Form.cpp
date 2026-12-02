@@ -765,6 +765,15 @@ FocusMove moveFocus(const std::vector<bool>& focusable, int current, bool inBar,
     return move;
 }
 
+int nextBarButton(const std::vector<bool>& enabled, int current, int direction)
+{
+    if (current < 0 || direction == 0) return -1;
+    for (int i = current + (direction > 0 ? 1 : -1); i >= 0 && i < static_cast<int>(enabled.size()); i += direction > 0 ? 1 : -1) {
+        if (enabled[i]) return i;
+    }
+    return -1;
+}
+
 PickerBackground pickerBackground(std::uint32_t formColor, float formAlpha,
                                   std::optional<std::uint32_t> color, std::optional<float> alpha)
 {

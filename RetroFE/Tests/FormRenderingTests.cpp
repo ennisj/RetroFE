@@ -273,6 +273,16 @@ static Test::Suite renderingSuite("rendering", [] {
         check(tight.size() == 3 && tight[0] == 80 && tight[1] == 50 && tight[2] == 50, "clamped widths");
     });
 
+    run("Up and Down move along the bar before leaving it", [] {
+        // Settings' bar: Save, then Close at its end
+        check(Forms::nextBarButton({ true, true }, 0, 1) == 1, "Down from Save reaches Close");
+        check(Forms::nextBarButton({ true, true }, 1, 1) == -1, "Down from Close leaves the bar");
+        check(Forms::nextBarButton({ true, true }, 1, -1) == 0, "Up from Close is Save");
+        check(Forms::nextBarButton({ true, true }, 0, -1) == -1, "Up from Save leaves the bar");
+        check(Forms::nextBarButton({ true, false, true }, 0, 1) == 2, "a button that can't take focus is passed over");
+        check(Forms::nextBarButton({ true }, -1, 1) == -1, "not in the bar");
+    });
+
     run("a one-line edit moves its cursor: Home, End, left and right", [] {
         Forms::TextEdit edit;
         edit.set("C:\\games");
