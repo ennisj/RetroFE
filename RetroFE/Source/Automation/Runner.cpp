@@ -276,13 +276,32 @@ void Runner::stop()
 
 std::string Runner::expandRowOf(const std::string& text) const
 {
-    for (auto frame = frames_.rbegin(); frame != frames_.rend(); ++frame) {
-        if (frame->loop) {
-            const Forms::Row& row = frame->rows[frame->row];
-            return expandRow(text, row.id, row.label);
+    std::string result;
+    for (size_t at = 0; at < text.size();) {
+        size_t end = text.compare(at, 2, "${") == 0 ? text.find('}', at + 2) : std::string::npos;
+        if (end != std::string::npos) {
+            const std::string name = text.substr(at + 2, end - at - 2);
+            auto found = captures_.find(name);
+            if (found != captures_.end()) {
+                result += found->second;
+                at = end + 1;
+                continue;
+            }
+            if (name == "row.id" || name == "row.label") {
+                for (auto frame = frames_.rbegin(); frame != frames_.rend(); ++frame) {
+                    if (frame->loop) {
+                        const Forms::Row& row = frame->rows[frame->row];
+                        result += name == "row.id" ? row.id : row.label;
+                        break;
+                    }
+                }
+                at = end + 1;
+                continue;
+            }
         }
+        result += text[at++];
     }
-    return text;
+    return result;
 }
 
 std::string Runner::value(size_t arg) const
@@ -313,6 +332,9 @@ void Runner::begin(const Step& step, Clock::time_point now)
     }
     else if (command == "set") {
         target_.set(value(0), value(1));
+    }
+    else if (command == "capture") {
+        captures_[value(0)] = target_.get(value(1));
     }
     else if (command == "action") {
         error = target_.actionProblem(value(0));

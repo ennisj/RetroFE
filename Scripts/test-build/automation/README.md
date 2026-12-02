@@ -8,12 +8,13 @@ Running recipes inside RetroFE's window (`--automate`) is coming in round 50b. U
 
 UTF-8 text, one step per line. Blank lines and lines starting with `#` (after spaces) are ignored. Arguments are separated by spaces; a double-quoted argument may contain spaces (`"id=Sega Genesis"`), and its quotes are dropped. Where a step takes a VALUE or TEXT, that is the rest of the line, trimmed and used as written, quotes and spaces included.
 
-Variables, everywhere: `${ROOT}` is the RetroFE root (absolute, native separators, no trailing separator) and `${RECIPE}` the recipe file's folder. Inside `each`, `${row.id}` and `${row.label}` are the current row's. Any other `${...}`, or a row variable outside `each`, is an error.
+Variables, everywhere: `${ROOT}` is the RetroFE root (absolute, native separators, no trailing separator) and `${RECIPE}` the recipe file's folder. Inside `each`, `${row.id}` and `${row.label}` are the current row's. `capture NAME KEY` reads a binding into `${NAME}` for later steps. Names contain letters, digits and underscores; `ROOT` and `RECIPE` are reserved. A captured name must appear after its capture in the file. Any other `${...}`, or a row variable outside `each`, is an error.
 
 | Step | Meaning |
 |---|---|
 | `open FORM [NAME=VALUE ...]` | Show that screen with those parameters, as choosing it would (the screen shown before is left first, dropping unsaved changes it would warn about) |
 | `set KEY VALUE` | Set a binding |
+| `capture NAME KEY` | Read a binding into a variable for later steps |
 | `action NAME` | Run an action. Fails with the reason if Manage says it can't run now, or with the result's message if it doesn't succeed |
 | `wait [SECONDS]` | Until there's no background work (downloads, release checks, copies, the library being read again); fails after SECONDS, default 600 |
 | `wait-for KEY VALUE` | Until the binding equals VALUE; fails after the current timeout |

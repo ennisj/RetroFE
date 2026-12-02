@@ -155,7 +155,7 @@ Recipe parse(const std::string& text, const Variables& variables)
     static const std::set<std::string> keyed = { "set", "expect", "expect-contains", "wait-for", "if", "if-not" };
     static const std::set<std::string> blocks = { "each", "if", "if-not" };
     static const std::set<std::string> known = { "open", "set", "action", "wait", "wait-for", "expect", "expect-contains",
-                                                 "timeout", "pause", "log", "section", "on-error", "each", "if", "if-not", "end" };
+                                                 "timeout", "pause", "log", "section", "on-error", "each", "if", "if-not", "capture", "end" };
 
     Recipe recipe;
     // The blocks open now, outermost first: where their steps go. A body is
@@ -168,6 +168,7 @@ Recipe parse(const std::string& text, const Variables& variables)
         std::string command;
     };
     std::vector<Open> open = { { &recipe.steps, 0, "" } };
+    Variables knownVariables = variables;
 
     std::istringstream input(text);
     std::string raw;
@@ -182,7 +183,7 @@ Recipe parse(const std::string& text, const Variables& variables)
         std::vector<std::string> problems;
         bool inEach = false;
         for (const Open& block : open) inEach = inEach || block.command == "each";
-        checkVariables(line, variables, inEach, problems);
+        checkVariables(line, knownVariables, inEach, problems);
 
         auto [command, rest] = firstWord(line);
         Step step;
@@ -213,6 +214,15 @@ Recipe parse(const std::string& text, const Variables& variables)
                     if (args[i].find('=') == std::string::npos || args[i][0] == '=') {
                         problems.push_back("open's parameters are NAME=VALUE, not \"" + args[i] + "\"");
                     }
+                }
+            }
+            else if (command == "capture") {
+                if (args.size() != 2 || args[0].empty() || args[0].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos || args[0] == "ROOT" || args[0] == "RECIPE") {
+                    problems.push_back("capture takes a valid name and a key");
+                }
+                else {
+                    // Keep the placeholder until the runner reads the binding.
+                    knownVariables[args[0]] = "${" + args[0] + "}";
                 }
             }
             else if (command == "action" && args.size() != 1) {

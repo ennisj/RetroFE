@@ -449,6 +449,18 @@ static Test::Suite automation("automation", [] {
               "a missing file is one error, at line 0: " + errorsOf(missing));
     });
 
+    run("automation capture: validates names and expands values at runtime", [] {
+        check(!Automation::parse("log ${missing}\n", {}).errors.empty(), "use before capture fails");
+        check(!Automation::parse("capture ROOT key\n", {}).errors.empty(), "reserved name fails");
+        check(!Automation::parse("capture bad.name key\n", {}).errors.empty(), "invalid name fails");
+        FakeTarget target;
+        target.values["source"] = "value with spaces";
+        auto runner = start(target, "capture saved source\nset destination ${saved}\nexpect destination value with spaces\n", makeRoot("automation-capture"));
+        Clock::time_point now = t0;
+        check(runToEnd(*runner, now) == State::Finished && runner->succeeded(), "capture is substituted");
+        checkEqual(target.values["destination"], "value with spaces", "captured value");
+    });
+
     // --- The runner ---------------------------------------------------------------------------
 
     run("automation runner: steps act on the target, and the report says how each went", [] {

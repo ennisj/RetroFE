@@ -37,7 +37,7 @@ namespace Automation
     struct Step
     {
         // The step's first word: open, set, action, wait, wait-for, expect,
-        // expect-contains, timeout, pause, log, section, on-error, each, if, if-not
+        // expect-contains, timeout, pause, log, section, on-error, capture, each, if, if-not
         std::string command;
 
         // Its arguments, variables expanded (but ${row.id} and ${row.label},
@@ -45,6 +45,7 @@ namespace Automation
         //   open        the form, then NAME=VALUE words (quotes removed)
         //   set, expect, expect-contains, wait-for, if, if-not
         //               the key, then the rest of the line as it is written
+        //   capture     the variable name and binding key
         //   action      the action
         //   wait        nothing, or the seconds
         //   timeout, pause  the seconds

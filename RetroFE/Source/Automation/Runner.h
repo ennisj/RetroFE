@@ -177,6 +177,7 @@ namespace Automation
         Options options_;
         std::ofstream report_;
         std::string name_;
+        Variables captures_;
 
         std::vector<Frame> frames_;
         const Step* step_ = nullptr;     // the step under way or last run
