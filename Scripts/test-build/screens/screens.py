@@ -544,8 +544,9 @@ def run(install_dir, script, out, width=960, height=540, timeout=120):
                         pause(hold)
                         win.post(window_handle, WM_KEYUP, virtual_key, key_lparam(virtual_key, scan_code, True))
                         if index + 1 < count:
-                            # A press while a list is still scrolling to the last one is
-                            # dropped (seen on CI: 0.15 s apart, two Rights moved once)
+                            # Before round 48 a press while a list was still scrolling to the
+                            # last one was dropped (CI: 0.15 s apart, two Rights moved once);
+                            # the gap keeps the older scripts' timing
                             pause(0.5)
                 elif operation == 'click':
                     client_width, client_height = win.client_size(window_handle)

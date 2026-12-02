@@ -109,16 +109,6 @@ RetroFE::RetroFE(Configuration& c)
 
 namespace fs = std::filesystem;
 
-// TEMPORARY (round 48): trace scrolling input at NOTICE, which the CI log keeps
-static void scrollTrace(const std::string& what, Page* page = nullptr)
-{
-	std::string name;
-	if (page) {
-		if (Item const* item = page->getSelectedMenuItem()) name = " sel=" + item->name;
-	}
-	LOG_NOTICE("ScrollTrace", std::to_string(SDL_GetTicks()) + " " + what + name);
-}
-
 #ifdef __linux
 
 bool InitializeServoStik() {
@@ -1016,7 +1006,6 @@ bool RetroFE::run()
 				scrollStep(state == RETROFE_SCROLL_FORWARD || state == RETROFE_SCROLL_PLAYLIST_FORWARD,
 					state == RETROFE_SCROLL_PLAYLIST_FORWARD || state == RETROFE_SCROLL_PLAYLIST_BACK);
 			}
-			else scrollTrace("scroll waits: page busy", currentPage_);
 			state = RETROFE_IDLE;
 			break;
 		case RETROFE_QUICKLIST_REQUEST:
@@ -1283,7 +1272,6 @@ bool RetroFE::run()
 
 			// Start onHighlightExit animation
 		case RETROFE_HIGHLIGHT_REQUEST:
-			scrollTrace("highlight request", currentPage_);
 			currentPage_->setScrolling(Page::ScrollDirectionIdle);
 			currentPage_->highlightExit();
 			state = RETROFE_HIGHLIGHT_EXIT;
@@ -1328,10 +1316,8 @@ bool RetroFE::run()
 			}
 			else if (currentPage_->isIdle())
 			{
-				if (state_tmp != RETROFE_IDLE) scrollTrace("highlight enter: idle, input dropped " + std::to_string(state_tmp));
 				state = RETROFE_IDLE;
 			}
-			else if (state_tmp != RETROFE_IDLE) scrollTrace("highlight enter: busy, input dropped " + std::to_string(state_tmp));
 			break;
 		case RETROFE_QUICKLIST_PAGE_REQUEST:
 			if (currentPage_->isIdle() && currentPage_->getCollectionName() != "")
@@ -2776,9 +2762,6 @@ RetroFE::RETROFE_STATE RetroFE::processUserInput(Page* page)
 		}
 
 		// some how !SDL_KEYUP prevents double action
-		if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && (e.key.keysym.sym == SDLK_LEFT || e.key.keysym.sym == SDLK_RIGHT))
-			scrollTrace(std::string(e.type == SDL_KEYDOWN ? "key down " : "key up ") + (e.key.keysym.sym == SDLK_LEFT ? "Left" : "Right") +
-				" at " + std::to_string(e.key.timestamp) + (e.key.repeat ? " repeat" : ""));
 		input_.update(e);
 		if (e.type == SDL_POLLSENTINEL || (screensaver && ssExitInputs[e.type]))
 		{
@@ -2818,8 +2801,6 @@ RetroFE::RETROFE_STATE RetroFE::processUserInput(Page* page)
 			}
 			navKey_ = choice.key;
 			navFromPress_ = choice.press;
-			scrollTrace(std::string("input: ") + (choice.press ? "press " : "held ") + std::to_string(choice.key) +
-				" waiting=" + std::to_string(input_.navPresses().size()));
 			switch (choice.move)
 			{
 			case Nav::Move::Forward: return RETROFE_SCROLL_FORWARD;
@@ -3419,7 +3400,6 @@ void RetroFE::scrollStep(bool forward, bool playlist)
 		: (forward ? Page::ScrollDirectionForward : Page::ScrollDirectionBack));
 	currentPage_->scroll(forward, playlist);
 	currentPage_->updateScrollPeriod();
-	scrollTrace(std::string("scrolled ") + (forward ? "forward" : "back") + (playlist ? " playlist" : ""), currentPage_);
 }
 
 // While a video collection's video plays (VideoPlayback): Select pauses, Left
