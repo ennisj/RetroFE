@@ -28,6 +28,7 @@ class Local:
     def getsize(self, path): return os.path.getsize(path)
     def rename(self, a, b): os.rename(a, b)
     def rmtree(self, path): shutil.rmtree(path)
+    def remove(self, path): os.remove(path)
 
 
 class Smb:
@@ -50,6 +51,7 @@ class Smb:
     def getsize(self, path): return self.c.path.getsize(path)
     def rename(self, a, b): self.c.rename(a, b)
     def rmtree(self, path): self.sh.rmtree(path)
+    def remove(self, path): self.c.remove(path)
 
 
 def fetch(name):
