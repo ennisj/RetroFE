@@ -1,13 +1,16 @@
-# soft-fail
-# Round 48 (OneSauce's scroll settings): Left/Right taps at human speed on Browse's main menu, Aeon Nox's
-# horizontal wheel of system logos. Each tap must move the wheel one item, with a press
-# during a scroll still counted. Taps are held 0.08-0.12 s and start about 0.3-0.7 s
-# apart (a shot after each takes 0.1-0.3 s). The starter has three systems, so the
-# settled screen after a burst must match the reference shot of the item it ends on.
-# The starter's system logos are stand-in files that don't load: without them the wheel
-# shows the names (textFallback="true"), which the pictures can be checked by.
+# Round 48 (with OneSauce's scroll settings): Left/Right taps at human speed on Browse's main menu, Aeon Nox's
+# horizontal wheel of system logos. Each tap must move the wheel one item, a press made
+# while the wheel still moves or highlights included (before round 48 RetroFE dropped
+# those: it read input only once the page was idle, and then saw only the keys still
+# down). Taps are held 0.08-0.12 s and start about 0.3-0.7 s apart (a shot after each
+# takes about 0.1 s). The starter has three systems, so the settled screen after each
+# burst must match the reference shot of the item it ends on: the selected name in the
+# top box and the wheel (the date above the wheel and the name scrolling at the right
+# are left out). The starter's system logos are stand-in files that don't load: without
+# them the wheel shows the names (textFallback="true").
 prepare-remove collections/*/system_artwork/logo.png
-# OneSauce's Aeon Nox scrolls its main menu so (its own layout isn't in this repo)
+# OneSauce's Aeon Nox main menu scrolls so (its layout isn't in this repo): .35 s a step,
+# .04 s faster each repeat down to 0, an easing our fork ignores, and repeated items
 prepare-attrs "layouts/Aeon Nox/collections/_menu/layout/layout.xml" menu scrollTime=.35 scrollAcceleration=.04 minScrollTime=0 algorithm=easeincircular repeatItems=yes
 wait-drawn
 wait 2
@@ -27,7 +30,7 @@ key Right
 wait 2
 # Three Rights, one at a time, go round to the first again
 expect-same item-1 0.05 0.05 0.70 0.36
-expect-same item-1 0 0.77 1 0.92
+expect-same item-1 0 0.46 0.9 0.53
 # Four Rights: item 2
 key Right hold 0.09
 shot r4-1
@@ -43,6 +46,8 @@ shot r4-4
 wait 0.3
 wait 1.5
 shot after-4-rights
+expect-same item-2 0.05 0.05 0.70 0.36
+expect-same item-2 0 0.46 0.9 0.53
 # Five Lefts: item 3
 key Left hold 0.11
 shot l5-1
@@ -61,6 +66,8 @@ shot l5-5
 wait 0.42
 wait 1.5
 shot after-5-lefts
+expect-same item-3 0.05 0.05 0.70 0.36
+expect-same item-3 0 0.46 0.9 0.53
 # Seven quicker Rights: item 1
 key Right hold 0.09
 shot r7-1
@@ -85,6 +92,8 @@ shot r7-7
 wait 0.23
 wait 1.5
 shot after-7-rights
+expect-same item-1 0.05 0.05 0.70 0.36
+expect-same item-1 0 0.46 0.9 0.53
 # Mixed, two more Rights than Lefts: item 3
 key Right hold 0.1
 shot mix-1
@@ -112,4 +121,10 @@ shot mix-8
 wait 0.27
 wait 1.5
 shot after-mixed
+expect-same item-3 0.05 0.05 0.70 0.36
+expect-same item-3 0 0.46 0.9 0.53
+# Holding Right still repeats, faster as it goes (a picture to look at, not checked)
+key Right hold 1.5
+wait 1.5
+shot after-hold
 quit
