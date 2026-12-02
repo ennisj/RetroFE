@@ -4,6 +4,22 @@ What changed in this fork of CoinOPS RetroFE, round by round. Upstream's
 changes are in [../CHANGELOG.md](../CHANGELOG.md). Open questions and the
 reasoning behind choices are in [DECISIONS.md](DECISIONS.md).
 
+## Round 49–50 — the bar by Up/Down, and setup automations (2026-12-02)
+
+Choices in M58 of [DECISIONS.md](DECISIONS.md).
+
+- Up and Down move along a form's bar, so Settings' Close can be reached.
+- `retrofe --automate FILE` runs a setup recipe through Manage in the
+  window: downloads, Add a system, Add games, with a report per recipe.
+  `--automate-quit` closes RetroFE when done, with an exit code.
+- The test drive gets `base\` (a fresh install of the current build) and
+  `automation\` (recipes and .bat files): Reset RetroFE-<name>, Set up
+  RetroFE-Starter (RetroArch, three cores, NES/Genesis/MAME), and Set up /
+  Continue RetroFE-Large (every emulator and core, 66 OneSauce systems).
+  `reset_test_install.py` resets an install from Linux.
+- Windows CI runs a recipe in the real window on every build.
+- `RetroFE-OnesaUCE` and its fixture are gone.
+
 ## Round 47–48 — a OneSauce test install, and arrow presses never lost (2026-12-02)
 
 Choices in M57 of [DECISIONS.md](DECISIONS.md).
