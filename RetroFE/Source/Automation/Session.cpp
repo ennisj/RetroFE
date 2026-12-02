@@ -117,6 +117,10 @@ void Session::advance(Target& target, Clock::time_point now)
             std::string names;
             std::string reports;
             for (size_t i : unreadable) {
+                for (const ParseError& error : recipes_[i].errors) {
+                    LOG_NOTICE("Automation", fileName(options_.recipes[i]) << (error.line ? " line " + std::to_string(error.line) : std::string())
+                               << ": " << error.message);
+                }
                 Runner::Options runnerOptions{ options_.recipes[i], options_.root, reportPathFor(options_.root, options_.recipes[i]) };
                 runner_ = std::make_unique<Runner>(target, std::move(recipes_[i]), runnerOptions);
                 names += (names.empty() ? "" : ", ") + fileName(options_.recipes[i]);

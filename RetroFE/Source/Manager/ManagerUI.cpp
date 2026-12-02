@@ -57,6 +57,116 @@ namespace
     }
 }
 
+// The recipes' steps as a person would take them in this window: a screen is
+// opened over the hub (so the crumbs and Back work afterwards), a value set
+// shows in its field, an action's result is handled as a press's would be.
+// One static object, pointing at the ManagerUI of the moment, since the
+// session's runner keeps it across RetroFE's reloads.
+class ManagerUI::AutomationTarget : public Automation::Target
+{
+public:
+    ManagerUI* ui = nullptr;
+
+    std::string open(const std::string& form, const Forms::Params& params) override
+    {
+        if (!ui || !ui->open_) {
+            return "Manage isn't open.";
+        }
+        if (!ui->form(form)) {
+            return "There's no screen called " + form + ".";
+        }
+        // Leaving drops what the screens open now haven't saved, as leaving
+        // a second time after the warning does
+        if (ui->screen_ && !ui->screen_->leaving().empty()) {
+            ui->screen_->discard();
+        }
+        for (const Navigator::Frame& frame : ui->nav_.frames()) {
+            const Manager::Screen screen{ frame.form, frame.params };
+            if (!ui->model_.leaving(screen).empty()) {
+                ui->model_.discard(screen);
+            }
+        }
+        ui->launchReturn_.reset();
+        ui->browserOpening_.reset();
+        ui->nav_.open("manage");
+        if (form != "manage") {
+            ui->nav_.push(form, params, {});
+        }
+        ui->show();
+        return "";
+    }
+
+    void set(const std::string& key, const std::string& value) override
+    {
+        if (!ui) {
+            return;
+        }
+        const std::string before = ui->model_.get(key);
+        ui->model_.set(key, value);
+        if (ui->widget_) {
+            // The field set is where the person would be
+            ui->widget_->focusOn(key);
+            if (ui->model_.get(key) != before) ui->widget_->markEdited();
+            ui->widget_->invalidate();
+        }
+    }
+
+    std::string get(const std::string& key) override
+    {
+        return ui ? ui->model_.get(key) : "";
+    }
+
+    Forms::Rows rows(const std::string& key, size_t limit) override
+    {
+        return ui ? ui->model_.rows(key, limit) : Forms::Rows{};
+    }
+
+    std::string actionProblem(const std::string& action) override
+    {
+        return ui ? ui->model_.actionProblem(action) : "Manage isn't open.";
+    }
+
+    Forms::Model::Result runAction(const std::string& action) override
+    {
+        if (!ui) {
+            return {};
+        }
+        if (ui->widget_) ui->widget_->focusOn(action);
+        Forms::Model::Result result = ui->model_.runAction(action);
+        ui->handleResult(result);
+        if (ui->widget_) ui->widget_->invalidate();
+        return result;
+    }
+
+    bool backgroundWork() override
+    {
+        return ui && (ui->model_.backgroundWork() || (ui->screen_ && ui->screen_->backgroundWork()) || ui->browserOpening_
+                      || (ui->library_ && ui->library_->status().state == Library::Indexer::State::Building));
+    }
+
+    // What the screen says (its status line), then its messages and statuses as the model has them
+    std::vector<std::pair<std::string, std::string>> notes() override
+    {
+        std::vector<std::pair<std::string, std::string>> result;
+        if (!ui) {
+            return result;
+        }
+        if (!ui->status_.empty()) {
+            result.emplace_back("shown", ui->status_);
+        }
+        for (auto& note : Automation::ModelTarget(ui->model_).notes()) {
+            result.push_back(std::move(note));
+        }
+        return result;
+    }
+};
+
+ManagerUI::AutomationTarget& ManagerUI::automationTarget()
+{
+    static AutomationTarget target;
+    return target;
+}
+
 ManagerUI::ManagerUI(Configuration& config, UserInput& input)
     : config_(config)
     , model_(config)
@@ -1914,116 +2024,6 @@ void ManagerUI::drawWindow()
 }
 
 // --- Automation (retrofe --automate) -------------------------------------------------------
-
-// The recipes' steps as a person would take them in this window: a screen is
-// opened over the hub (so the crumbs and Back work afterwards), a value set
-// shows in its field, an action's result is handled as a press's would be.
-// One static object, pointing at the ManagerUI of the moment, since the
-// session's runner keeps it across RetroFE's reloads.
-class ManagerUI::AutomationTarget : public Automation::Target
-{
-public:
-    ManagerUI* ui = nullptr;
-
-    std::string open(const std::string& form, const Forms::Params& params) override
-    {
-        if (!ui || !ui->open_) {
-            return "Manage isn't open.";
-        }
-        if (!ui->form(form)) {
-            return "There's no screen called " + form + ".";
-        }
-        // Leaving drops what the screens open now haven't saved, as leaving
-        // a second time after the warning does
-        if (ui->screen_ && !ui->screen_->leaving().empty()) {
-            ui->screen_->discard();
-        }
-        for (const Navigator::Frame& frame : ui->nav_.frames()) {
-            const Manager::Screen screen{ frame.form, frame.params };
-            if (!ui->model_.leaving(screen).empty()) {
-                ui->model_.discard(screen);
-            }
-        }
-        ui->launchReturn_.reset();
-        ui->browserOpening_.reset();
-        ui->nav_.open("manage");
-        if (form != "manage") {
-            ui->nav_.push(form, params, {});
-        }
-        ui->show();
-        return "";
-    }
-
-    void set(const std::string& key, const std::string& value) override
-    {
-        if (!ui) {
-            return;
-        }
-        const std::string before = ui->model_.get(key);
-        ui->model_.set(key, value);
-        if (ui->widget_) {
-            // The field set is where the person would be
-            ui->widget_->focusOn(key);
-            if (ui->model_.get(key) != before) ui->widget_->markEdited();
-            ui->widget_->invalidate();
-        }
-    }
-
-    std::string get(const std::string& key) override
-    {
-        return ui ? ui->model_.get(key) : "";
-    }
-
-    Forms::Rows rows(const std::string& key, size_t limit) override
-    {
-        return ui ? ui->model_.rows(key, limit) : Forms::Rows{};
-    }
-
-    std::string actionProblem(const std::string& action) override
-    {
-        return ui ? ui->model_.actionProblem(action) : "Manage isn't open.";
-    }
-
-    Forms::Model::Result runAction(const std::string& action) override
-    {
-        if (!ui) {
-            return {};
-        }
-        if (ui->widget_) ui->widget_->focusOn(action);
-        Forms::Model::Result result = ui->model_.runAction(action);
-        ui->handleResult(result);
-        if (ui->widget_) ui->widget_->invalidate();
-        return result;
-    }
-
-    bool backgroundWork() override
-    {
-        return ui && (ui->model_.backgroundWork() || (ui->screen_ && ui->screen_->backgroundWork()) || ui->browserOpening_
-                      || (ui->library_ && ui->library_->status().state == Library::Indexer::State::Building));
-    }
-
-    // What the screen says (its status line), then its messages and statuses as the model has them
-    std::vector<std::pair<std::string, std::string>> notes() override
-    {
-        std::vector<std::pair<std::string, std::string>> result;
-        if (!ui) {
-            return result;
-        }
-        if (!ui->status_.empty()) {
-            result.emplace_back("shown", ui->status_);
-        }
-        for (auto& note : Automation::ModelTarget(ui->model_).notes()) {
-            result.push_back(std::move(note));
-        }
-        return result;
-    }
-};
-
-ManagerUI::AutomationTarget& ManagerUI::automationTarget()
-{
-    static AutomationTarget target;
-    return target;
-}
 
 void ManagerUI::automate(Automation::Session::Options options)
 {
