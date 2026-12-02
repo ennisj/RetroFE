@@ -927,6 +927,7 @@ static Test::Suite automation("automation", [] {
         writeFile(root + "/continue.txt", "on-error continue\nsection A\nexpect a 2\nsection B\nset c 3\n");
         writeFile(root + "/stop.txt", "set a 1\nexpect a 2\n");
         writeFile(root + "/later.txt", "set later yes\n");
+        writeFile(root + "/after.txt", "set after yes\n");
         writeFile(root + "/bad.txt", "set a 1\nfrobnicate\n");
         auto session = [&](std::vector<std::string> recipes) {
             Automation::Session::Options options;
@@ -948,12 +949,12 @@ static Test::Suite automation("automation", [] {
         check(target.get("c") == "3" && target.get("later") == "yes" && !failing->outcomeIsError() && failing->exitCode() == Automation::ExitFailed, "exit code 1");
 
         FakeTarget stopped;
-        auto stopping = session({ "stop.txt", "later.txt" });
+        auto stopping = session({ "stop.txt", "after.txt" });
         drive(*stopping, stopped);
         checkEqual(stopping->outcome(), "Automation stopped at stop.txt line 2: a is \"1\", not \"2\". See " + report("stop"),
                    "on-error stop: the failure, where it was");
         check(stopping->outcomeIsError() && stopping->exitCode() == Automation::ExitFailed, "an error, exit code 1");
-        check(stopped.get("later").empty() && !fs::exists(root + "/automation/later-report.txt"), "and nothing after it runs");
+        check(stopped.get("after").empty() && !fs::exists(root + "/automation/after-report.txt"), "and nothing after it runs");
 
         FakeTarget waiting;
         auto asked = session({ "later.txt" });
