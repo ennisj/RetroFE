@@ -4,6 +4,20 @@ What changed in this fork of CoinOPS RetroFE, round by round. Upstream's
 changes are in [../CHANGELOG.md](../CHANGELOG.md). Open questions and the
 reasoning behind choices are in [DECISIONS.md](DECISIONS.md).
 
+## Round 47–48 — a OneSauce test install, and arrow presses never lost (2026-12-02)
+
+Choices in M57 of [DECISIONS.md](DECISIONS.md).
+
+- Each Left/Right (and Up/Down) press moves the menu exactly one item, also
+  when it comes while the menu is still moving or its art is changing.
+  Before, such a tap was dropped, so the next one seemed to skip an item;
+  slower-scrolling themes (OneSauce's Aeon Nox) lost more of them.
+- `RetroFE-OnesaUCE` on the test drive runs OneSauce's own settings, menus
+  and Aeon Nox theme, in OneSauce's folder layout, with one system in each
+  submenu (`fixtures/onesauce.txt`).
+- CI checks where the main menu ends up after bursts of taps, with our Aeon
+  Nox and with OneSauce's scroll settings.
+
 ## Round 46 — tables, breadcrumbs, pickers, and changes at once (2026-11-29)
 
 Choices in M56 of [DECISIONS.md](DECISIONS.md).

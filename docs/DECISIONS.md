@@ -730,6 +730,29 @@ Made while building the design review (M22); the option not taken in brackets.
   thin characters drop out of small text on Home ("v deos", "Ted s"). It is
   probably the half-size window; check Home on the PC at full size.
 
+### M57. Rounds 47–48: a OneSauce test install; arrow presses are queued — Decided (2026-12-02)
+Your request for a bigger test in OneSauce's own setup, and your report from it.
+- **RetroFE-OnesaUCE uses OneSauce's data as it is**, in OneSauce's folder layout (RetroFE root
+  `appdata\retrofe`, exe in `appdata\retrofe\retrofe\`), so its `%RETROFE_PATH%/../..` paths work
+  without edits. Only `layout = Aeon Nox` and `homeMenu = yes` differ (without Home there's no way
+  into Manage). Menus are staged as `menu/<entry>.txt` files only, never `menu.txt`, which lists your
+  test entries and wins over `menu/`. Round 47 has one entry per submenu: NES, ZX Spectrum, Game Boy,
+  and the MAME games of 1 Fighting, Nichibutsu, Williams Classics and Trackball (230 games; 7 needing
+  other emulators left out). Launchers are created in Manage, under the names OneSauce's collections
+  use (lr-fceumm and so on). "Aeon Flux" in the request was taken to be Aeon Nox.
+- **The staging tool** gained a `base_assets` source and manifest directives: `@target install`,
+  `@root`, `@set`; `deploy_test_build.py` finds a nested root through `retrofe-root.txt`.
+- **Lost arrow presses (your report): fixed in the input code.** RetroFE read input only when the menu
+  had stopped and then looked only at the keys still down, so a tap made during a scroll or the
+  highlight animations after it was lost: the menu stayed, and the next tap looked like a skip. On
+  Windows CI, 9 of 27 human-speed taps were lost with our Aeon Nox and with OneSauce's settings alike.
+  This is upstream's behaviour, not a fork change, and not OneSauce's ignored `algorithm` or its
+  `minScrollTime="0"` (its slower scroll only loses more). Now presses are counted from input events
+  and each moves the menu once when it can (at most 16 wait); holding a key still repeats and speeds
+  up. Change: a press made while a page is changing now moves the new page once it's ready, where it
+  was dropped; the `*InputClear` settings still clear them. Not changed: the Aeon Nox wheel drawing its
+  neighbours at 20% opacity, which is the theme's design.
+
 ### M56. Round 46: tables, breadcrumbs, pickers, Add a launcher, changes at once — Decided (2026-11-29)
 Your UI notes 1–8 after testing round 45, and your answers to three questions.
 - **Lists can be tables** (`<results columns="Version|Status">`): Download an emulator and RetroArch
