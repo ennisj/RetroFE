@@ -890,7 +890,7 @@ static Test::Suite automation("automation", [] {
         options.recipes = { root + "/recipes/first.txt", root + "/recipes/second.txt" };
         options.root = root;
         Automation::Session session(options);
-        check(std::chrono::duration<double>(options.stepDelay).count() == 0.4, "0.4 s between steps by default");
+        check(options.stepDelay == std::chrono::milliseconds(400), "0.4 s between steps by default");
         checkEqual(session.progress(), "Automation: getting ready", "before it starts");
         Clock::time_point now = t0;
         session.advance(target, now);
