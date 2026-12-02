@@ -1,25 +1,56 @@
 # Setup recipes
 
-Recipes are UTF-8, one step per line. Blank lines and lines beginning with `#` are ignored. Arguments are space separated; double quotes group spaces. `${ROOT}` is the absolute RetroFE root and `${RECIPE}` the recipe folder. Within `each`, `${row.id}` and `${row.label}` refer to the current row. `set`, `expect`, `expect-contains`, `wait-for`, `if` and `if-not` take their value from the rest of the line, without removing quotes.
+A recipe puts a test install into a known state through Manage's own steps (downloads, Add a system, Add games), so nobody has to follow a checklist by hand. `starter.txt` is the Starter checklist of [../README.md](../README.md), with RetroArch and its cores downloaded by Manage.
 
-| Step | Effect |
-| --- | --- |
-| `open FORM [NAME=VALUE ...]` | Open a screen with parameters. |
-| `set KEY VALUE` | Set a binding. |
-| `action NAME` | Run an action, failing if unavailable or unsuccessful. |
-| `wait [SECONDS]` | Wait for background work (default 600 seconds). |
-| `wait-for KEY VALUE` | Wait for a binding to equal the value. |
-| `expect KEY VALUE` | Require equality. |
-| `expect-contains KEY TEXT` | Require the text to appear. |
-| `timeout SECONDS` | Set the timeout for later `wait-for` steps. |
-| `pause SECONDS` | Pause to show the screen. |
-| `log TEXT` | Write to the report. |
-| `section NAME` | Start a named report section. |
-| `on-error stop` / `on-error continue` | Stop on failure, or continue at the next section or loop row. |
-| `each KEY [LIMIT]` ... `end` | Iterate a snapshot of rows (default limit 100000). |
-| `if KEY VALUE` ... `end` | Run the body when equal. |
-| `if-not KEY VALUE` ... `end` | Run the body when unequal. |
+Running recipes inside RetroFE's window (`--automate`) is coming in round 50b. Until then they run headless in the tests: `RetroFE/Tests/AutomationTests.cpp` runs `starter.txt` on an empty root on every build, with a fake download server and stand-ins for the Starter files. The code is `RetroFE/Source/Automation` (`Recipe.h` parses, `Runner.h` runs).
 
-Blocks may nest. The report records the recipe, root, start time, build, each step and its result and duration, log messages, section summaries and final status. It is flushed after every step.
+## The language
 
-A future change (50b) will add `--automate` to run recipes in RetroFE's window.
+UTF-8 text, one step per line. Blank lines and lines starting with `#` (after spaces) are ignored. Arguments are separated by spaces; a double-quoted argument may contain spaces (`"id=Sega Genesis"`), and its quotes are dropped. Where a step takes a VALUE or TEXT, that is the rest of the line, trimmed and used as written, quotes and spaces included.
+
+Variables, everywhere: `${ROOT}` is the RetroFE root (absolute, native separators, no trailing separator) and `${RECIPE}` the recipe file's folder. Inside `each`, `${row.id}` and `${row.label}` are the current row's. Any other `${...}`, or a row variable outside `each`, is an error.
+
+| Step | Meaning |
+|---|---|
+| `open FORM [NAME=VALUE ...]` | Show that screen with those parameters, as choosing it would (the screen shown before is left first, dropping unsaved changes it would warn about) |
+| `set KEY VALUE` | Set a binding |
+| `action NAME` | Run an action. Fails with the reason if Manage says it can't run now, or with the result's message if it doesn't succeed |
+| `wait [SECONDS]` | Until there's no background work (downloads, release checks, copies, the library being read again); fails after SECONDS, default 600 |
+| `wait-for KEY VALUE` | Until the binding equals VALUE; fails after the current timeout |
+| `expect KEY VALUE` | The binding must equal VALUE |
+| `expect-contains KEY TEXT` | The binding must contain TEXT |
+| `timeout SECONDS` | The limit for later `wait-for` steps (default 600) |
+| `pause SECONDS` | Wait that long, so a person can look at the screen |
+| `log TEXT` | Write TEXT to the report |
+| `section NAME` | Start a named part of the recipe; the report sums each one up |
+| `on-error stop` / `on-error continue` | After a failure: stop the recipe (the default), or count the failure and go on at the next `section` of the recipe's top level (inside `each`: with the next row) |
+| `each KEY [LIMIT]` ... `end` | Run the steps up to `end` once for every row of the results list KEY, at most LIMIT (default 100000) rows, read once when the loop starts |
+| `if KEY VALUE` ... `end` | Run the steps up to `end` only if the binding equals VALUE now |
+| `if-not KEY VALUE` ... `end` | Only if it doesn't |
+
+Blocks nest. Keys and actions are the forms' bindings (`download:isInstalled`, `system:importMessage`) and button actions (`download.install`, `system.copyGames`); the providers' headers in `RetroFE/Source/Manager` list them, and each built-in form's XML shows what its screen binds. The whole recipe is checked before anything runs: every unknown step, wrong number of arguments, bad number, unbalanced `end` and unknown variable is reported with its line number, and then nothing runs.
+
+## The report
+
+The runner writes a text report as it goes, flushed after every step, so it is still useful if RetroFE is closed or crashes:
+
+- a header: the recipe's path, the root, the start time and the first line of the build's `BUILD.txt` (in `<root>\retrofe`), when there is one
+- a line per step run: its line number, its text with the variables filled in, `OK` or `FAILED` with the reason, and how long it took; for `action`, the result's message; for `each`, how many rows; for `if`, whether it held
+- after a failed step, the messages and statuses its screen shows (`download:message = ...`)
+- `log` lines, and `Section: NAME` where each section starts
+- a summary of each section: `Section NAME: N steps, M failed`
+- a last line: `Finished: N steps, M failed`, `Stopped`, or `Failed at line L`
+
+Section starts and the last line also go to RetroFE's log, at NOTICE. A run succeeds only if it finished with nothing failed.
+
+## starter.txt
+
+From an empty root, with the Starter fixtures in `fixtures\starter` beside the installs (`${ROOT}\..\fixtures\starter`, on the PC `\\JOHN-DESKTOP\retrofe\fixtures\starter`):
+
+1. **RetroArch**: Download an emulator, then RetroArch's screen, Install, and wait for it.
+2. **Cores**: `fceumm`, `genesis_plus_gx` and `mame2003_plus` from RetroArch's cores, each checked as installed with the launcher it makes: `RetroArch FCEUmm`, `RetroArch Genesis Plus GX` and `RetroArch MAME 2003-Plus` (`RetroArch` and the core's name from RetroArch's info file).
+3. **Systems**: Add a system with each launcher, named `Nintendo Entertainment System`, `Sega Genesis` and `MAME` like the staged folders. The extensions are those the core's info file suggests, with `dat` added for NES (Little Lancelot is a `.dat`).
+4. **Games**: Add games for each from its staged `roms` folder, with Include subfolders and Copy artwork too: 12, 10 and 10 games found, then copied.
+5. **Done**: back on the Manage hub.
+
+If RetroArch's download has no info files, the cores' launchers are named after their files instead (`RetroArch fceumm`) and the recipe stops at the first launcher check, saying so.

@@ -1,78 +1,514 @@
+/* This file is part of RetroFE.
+ *
+ * RetroFE is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * RetroFE is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with RetroFE.  If not, see <http://www.gnu.org/licenses/>.
+ */
 #include "Runner.h"
+#include "../Library/Indexer.h"
 #include "../Manager/ManagerModel.h"
 #include "../Utility/Log.h"
+#include <cctype>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
+#include <locale>
+#include <set>
 #include <sstream>
 
-namespace Automation {
-void ModelTarget::open(const std::string& form, const Forms::Params& params) { model_.leaving(model_.screen()); model_.setScreen(form, params); }
-void ModelTarget::set(const std::string& k, const std::string& v) { model_.set(k, v); }
-std::string ModelTarget::get(const std::string& k) { return model_.get(k); }
-Forms::Rows ModelTarget::rows(const std::string& k, size_t n) { return model_.rows(k, n); }
-std::string ModelTarget::actionProblem(const std::string& a) { return model_.actionProblem(a); }
-Forms::Model::Result ModelTarget::runAction(const std::string& a) { return model_.runAction(a); }
-bool ModelTarget::backgroundWork() const { return model_.backgroundWork(); }
-namespace {
-size_t countSteps(const std::vector<Step>& steps) { size_t n = steps.size(); for (const auto& s : steps) n += countSteps(s.body); return n; }
-}
-Runner::Runner(Target& t, const Recipe& recipe, const std::string& path, const std::string& root, const std::string& report, Clock::duration delay)
-    : target_(t), recipe_(recipe), report_(report, std::ios::out | std::ios::trunc), name_(std::filesystem::path(path).filename().string()), delay_(delay), count_(countSteps(recipe.steps)) {
-    stack_.push_back({&recipe_.steps, 0, {}, 0, false});
-    std::time_t now = std::time(nullptr);
-    report_ << "Recipe: " << path << "\nRoot: " << root << "\nStart: " << std::put_time(std::localtime(&now), "%Y-%m-%d %H:%M:%S") << '\n';
-    std::ifstream build(std::filesystem::path(root) / "BUILD.txt"); std::string line; if (std::getline(build, line)) report_ << "Build: " << line << '\n';
-    report_.flush();
-    if (!recipe.errors.empty() || !report_) { status_ = Status::Failed; }
-}
-void Runner::finish(const std::string& line) {
-    if (!section_.empty()) report_ << "Section " << section_ << ": " << sectionSteps_ << " steps, " << sectionFailures_ << " failed\n";
-    report_ << line << '\n' << std::flush;
-    LOG_NOTICE("Automation", line);
-}
-void Runner::stop() { if (status_ == Status::Running || status_ == Status::Waiting) { status_ = Status::Stopped; finish("Stopped"); } }
-Status Runner::advance(Clock::time_point now) {
-    if (status_ == Status::Finished || status_ == Status::Failed || status_ == Status::Stopped) return status_;
-    if (!timing_ && now < next_) return status_ = Status::Waiting;
-    while (!stack_.empty() && stack_.back().next >= stack_.back().steps->size()) {
-        auto& f = stack_.back();
-        if (f.loop && ++f.row < f.rows.items.size()) f.next = 0;
-        else stack_.pop_back();
+namespace fs = std::filesystem;
+
+namespace
+{
+    using Clock = Automation::Runner::Clock;
+
+    // Seconds as the parser checked them (digits, maybe a fraction), whatever the locale's decimal point
+    Clock::duration toDuration(const std::string& seconds)
+    {
+        std::istringstream in(seconds);
+        in.imbue(std::locale::classic());
+        double value = 0;
+        in >> value;
+        return std::chrono::round<Clock::duration>(std::chrono::duration<double>(value));
     }
-    if (stack_.empty()) { status_ = Status::Finished; finish("Finished: " + std::to_string(executed_) + " steps, " + std::to_string(failures_) + " failed"); return status_; }
-    Frame& frame = stack_.back(); const Step& step = (*frame.steps)[frame.next];
-    std::string id, label;
-    for (auto it = stack_.rbegin(); it != stack_.rend(); ++it) if (it->loop) { id = it->rows.items[it->row].id; label = it->rows.items[it->row].label; break; }
-    auto value = [&](size_t i) { return expandRows(step.args[i], id, label); };
-    text_ = expandRows(step.text, id, label);
-    if (!timing_) { started_ = now; timing_ = true; }
-    std::string error, message;
-    bool waiting = false;
-    if (step.command == "open") { Forms::Params p; for (size_t i = 1; i < step.args.size(); ++i) { auto a = value(i); auto pos = a.find('='); p[a.substr(0, pos)] = a.substr(pos + 1); } target_.open(value(0), p); }
-    else if (step.command == "set") target_.set(value(0), value(1));
-    else if (step.command == "action") { error = target_.actionProblem(value(0)); if (error.empty()) { auto r = target_.runAction(value(0)); message = r.message; if (!r.ok) error = r.message.empty() ? "Action failed" : r.message; } }
-    else if (step.command == "wait" || step.command == "wait-for" || step.command == "pause") {
-        double seconds = step.command == "wait-for" ? std::chrono::duration<double>(timeout_).count() : step.args.empty() ? 600.0 : std::stod(value(0));
-        bool done = step.command == "wait" ? !target_.backgroundWork() : step.command == "wait-for" ? target_.get(value(0)) == value(1) : false;
-        if (!done && now - started_ >= std::chrono::duration<double>(seconds)) { if (step.command != "pause") error = "Timed out"; }
-        else if (!done) waiting = true;
-    } else if (step.command == "expect" || step.command == "expect-contains") { auto actual = target_.get(value(0)); if (step.command == "expect" ? actual != value(1) : actual.find(value(1)) == std::string::npos) error = "Expected " + value(1) + "; got " + actual; }
-    else if (step.command == "timeout") timeout_ = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(std::stod(value(0))));
-    else if (step.command == "on-error") continuing_ = value(0) == "continue";
-    else if (step.command == "log") report_ << "Log: " << value(0) << '\n';
-    else if (step.command == "section") { if (!section_.empty()) report_ << "Section " << section_ << ": " << sectionSteps_ << " steps, " << sectionFailures_ << " failed\n"; section_ = value(0); sectionSteps_ = sectionFailures_ = 0; report_ << "Section: " << section_ << '\n'; LOG_NOTICE("Automation", "Section: " << section_); }
-    if (waiting) return status_ = Status::Waiting;
-    ++executed_; ++sectionSteps_; if (!error.empty()) { ++failures_; ++sectionFailures_; }
-    report_ << "Line " << step.line << ": " << text_ << " | " << (error.empty() ? "OK" : "FAILED: " + error) << " | " << std::chrono::duration<double>(now - started_).count() << "s";
-    if (!message.empty()) report_ << " | " << message;
-    report_ << '\n' << std::flush;
-    timing_ = false; next_ = now + delay_; ++frame.next;
-    if (!error.empty()) {
-        if (!continuing_) { status_ = Status::Failed; finish("Failed at line " + std::to_string(step.line)); return status_; }
-        while (!stack_.empty()) { auto& f = stack_.back(); if (f.loop) { f.next = f.steps->size(); break; } if (f.steps == &recipe_.steps) { while (f.next < f.steps->size() && (*f.steps)[f.next].command != "section") ++f.next; break; } stack_.pop_back(); }
-    } else if (step.command == "each") { auto rows = target_.rows(value(0), step.args.size() == 2 ? std::stoull(value(1)) : 100000); if (!rows.items.empty()) stack_.push_back({&step.body, 0, std::move(rows), 0, true}); }
-    else if (step.command == "if" || step.command == "if-not") { bool equal = target_.get(value(0)) == value(1); if ((step.command == "if" && equal) || (step.command == "if-not" && !equal)) stack_.push_back({&step.body, 0, {}, 0, false}); }
-    return status_ = Status::Running;
+
+    std::string describe(Clock::duration duration)
+    {
+        std::ostringstream text;
+        text << std::fixed << std::setprecision(1) << std::chrono::duration<double>(duration).count() << " s";
+        return text.str();
+    }
+
+    std::string quoted(const std::string& text)
+    {
+        return "\"" + text + "\"";
+    }
+
+    std::string count(size_t n, const std::string& one, const std::string& many)
+    {
+        return std::to_string(n) + " " + (n == 1 ? one : many);
+    }
+
+    std::string localTime()
+    {
+        std::time_t now = std::time(nullptr);
+        std::tm local{};
+#ifdef _WIN32
+        localtime_s(&local, &now);
+#else
+        localtime_r(&now, &local);
+#endif
+        char text[32] = "";
+        std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local);
+        return text;
+    }
+
+    // The test builds' BUILD.txt (branch, commit, date, subject, run): its
+    // first line. Deploys put it beside retrofe.exe, in <root>/retrofe.
+    std::string buildLine(const std::string& root)
+    {
+        for (const fs::path& file : { fs::u8path(root) / "retrofe" / "BUILD.txt", fs::u8path(root) / "BUILD.txt" }) {
+            std::ifstream in(file, std::ios::binary);
+            std::string line;
+            if (!in || !std::getline(in, line)) continue;
+            if (line.compare(0, 3, "\xEF\xBB\xBF") == 0) line.erase(0, 3);
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+            if (!line.empty()) return line;
+        }
+        return "";
+    }
+
+    bool namesMessageOrStatus(const std::string& key)
+    {
+        std::string lower;
+        for (char c : key.substr(key.find(':') + 1)) lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return lower.find("message") != std::string::npos || lower.find("status") != std::string::npos;
+    }
+
+    void collectNotes(const std::vector<Forms::Field>& fields, Forms::Model& model, std::set<std::string>& seen,
+                      std::vector<std::pair<std::string, std::string>>& notes)
+    {
+        for (const Forms::Field& field : fields) {
+            if (!Forms::isVisible(field, model)) continue;
+            if (!field.bind.empty() && namesMessageOrStatus(field.bind) && seen.insert(field.bind).second) {
+                std::string value = model.get(field.bind);
+                if (!value.empty()) notes.emplace_back(field.bind, value);
+            }
+            collectNotes(field.children, model, seen, notes);
+        }
+    }
 }
+
+namespace Automation
+{
+
+// --- ModelTarget ---------------------------------------------------------------------------
+
+ModelTarget::ModelTarget(ManagerModel& model, Library::Indexer* library)
+    : model_(model)
+    , library_(library)
+{
+}
+
+void ModelTarget::show(const std::string& form, const Forms::Params& params)
+{
+    model_.setScreen(form, params);
+    // As ManagerUI does when it shows a form: fields' defaults reach the model
+    std::string error;
+    if (const char* xml = Forms::builtinForm(form)) {
+        if (auto parsed = Forms::parse(xml, error)) Forms::applyDefaults(*parsed, model_);
+    }
+}
+
+std::string ModelTarget::open(const std::string& form, const Forms::Params& params)
+{
+    if (!Forms::builtinForm(form)) {
+        return "There's no screen called " + form + ".";
+    }
+    const Manager::Screen current = model_.screen();
+    if (!current.form.empty() && !model_.leaving(current).empty()) {
+        model_.discard(current);
+    }
+    history_.emplace_back(form, params);
+    show(form, params);
+    return "";
+}
+
+void ModelTarget::set(const std::string& key, const std::string& value)
+{
+    model_.set(key, value);
+}
+
+std::string ModelTarget::get(const std::string& key)
+{
+    return model_.get(key);
+}
+
+Forms::Rows ModelTarget::rows(const std::string& key, size_t limit)
+{
+    return model_.rows(key, limit);
+}
+
+std::string ModelTarget::actionProblem(const std::string& action)
+{
+    return model_.actionProblem(action);
+}
+
+Forms::Model::Result ModelTarget::runAction(const std::string& action)
+{
+    Forms::Model::Result result = model_.runAction(action);
+    if (!result.ok) {
+        return result;
+    }
+    if (!result.open.empty()) {
+        Forms::Params params = result.params;
+        if (result.keepParams) {
+            for (const auto& [name, value] : model_.screen().params) params.emplace(name, value);   // the result's win
+        }
+        if (result.replace && !history_.empty()) history_.pop_back();
+        history_.emplace_back(result.open, params);
+        show(result.open, params);
+    }
+    else if (result.back && history_.size() > 1) {
+        history_.pop_back();
+        show(history_.back().first, history_.back().second);
+    }
+    return result;
+}
+
+bool ModelTarget::backgroundWork()
+{
+    return model_.backgroundWork() || (library_ && library_->status().state == Library::Indexer::State::Building);
+}
+
+std::vector<std::pair<std::string, std::string>> ModelTarget::notes()
+{
+    std::vector<std::pair<std::string, std::string>> result;
+    const char* xml = Forms::builtinForm(model_.screen().form);
+    std::string error;
+    auto form = xml ? Forms::parse(xml, error) : nullptr;
+    if (form) {
+        std::set<std::string> seen;
+        collectNotes(form->fields, model_, seen, result);
+    }
+    return result;
+}
+
+// --- Runner --------------------------------------------------------------------------------
+
+Runner::Runner(Target& target, Recipe recipe, Options options)
+    : target_(target)
+    , recipe_(std::move(recipe))
+    , options_(std::move(options))
+{
+    name_ = fs::u8path(options_.recipePath).filename().u8string();
+    if (!options_.reportPath.empty()) {
+        fs::path report = fs::u8path(options_.reportPath);
+        std::error_code ec;
+        if (report.has_parent_path()) fs::create_directories(report.parent_path(), ec);
+        report_.open(report, std::ios::binary | std::ios::trunc);
+        if (!report_) {
+            LOG_WARNING("Automation", "Could not write the report " << options_.reportPath);
+        }
+    }
+    write("RetroFE setup recipe report");
+    write("Recipe: " + options_.recipePath);
+    write("Root: " + options_.root);
+    write("Started: " + localTime());
+    std::string build = buildLine(options_.root);
+    if (!build.empty()) write("Build: " + build);
+    write("");
+    LOG_NOTICE("Automation", "Running " << options_.recipePath
+               << (options_.reportPath.empty() ? std::string() : ", report in " + options_.reportPath));
+
+    if (!recipe_.errors.empty()) {
+        // Nothing runs: every error is listed, to be fixed at once
+        for (const ParseError& error : recipe_.errors) {
+            write((error.line ? "Line " + std::to_string(error.line) + ": " : std::string()) + error.message);
+        }
+        finish(State::Failed, "Failed at line " + std::to_string(recipe_.errors.front().line));
+        return;
+    }
+    Frame top;
+    top.steps = &recipe_.steps;
+    frames_.push_back(top);
+    settle();   // nothing to run: finished already
+}
+
+State Runner::advance(Clock::time_point now)
+{
+    if (done()) {
+        return state_;
+    }
+    now_ = now;
+    if (waiting_) {
+        if (!checkWait(now)) state_ = State::Waiting;
+        return state_;
+    }
+    if (now < readyAt_) {
+        return state_ = State::Waiting;
+    }
+    // settle() keeps the cursor on a step whenever the runner isn't done
+    const Frame& frame = frames_.back();
+    begin((*frame.steps)[frame.next], now);
+    return state_;
+}
+
+void Runner::stop()
+{
+    if (done()) {
+        return;
+    }
+    if (waiting_ && step_) {
+        write("Line " + std::to_string(step_->line) + ": " + text_ + " -- stopped");
+    }
+    finish(State::Stopped, "Stopped");
+}
+
+std::string Runner::expandRowOf(const std::string& text) const
+{
+    for (auto frame = frames_.rbegin(); frame != frames_.rend(); ++frame) {
+        if (frame->loop) {
+            const Forms::Row& row = frame->rows[frame->row];
+            return expandRow(text, row.id, row.label);
+        }
+    }
+    return text;
+}
+
+std::string Runner::value(size_t arg) const
+{
+    return arg < step_->args.size() ? expandRowOf(step_->args[arg]) : std::string();
+}
+
+void Runner::begin(const Step& step, Clock::time_point now)
+{
+    step_ = &step;
+    started_ = now;
+    number_ = step.number;
+    text_ = expandRowOf(step.text);
+    entering_ = false;
+    rows_.clear();
+
+    const std::string& command = step.command;
+    std::string error;
+    std::string note;
+    if (command == "open") {
+        Forms::Params params;
+        for (size_t i = 1; i < step.args.size(); i++) {
+            std::string param = value(i);
+            size_t equals = param.find('=');
+            params[param.substr(0, equals)] = param.substr(equals + 1);
+        }
+        error = target_.open(value(0), params);
+    }
+    else if (command == "set") {
+        target_.set(value(0), value(1));
+    }
+    else if (command == "action") {
+        error = target_.actionProblem(value(0));
+        if (error.empty()) {
+            Forms::Model::Result result = target_.runAction(value(0));
+            if (result.ok) note = result.message;
+            else error = result.message.empty() ? "It didn't run, and Manage gave no reason" : result.message;
+        }
+    }
+    else if (command == "wait" || command == "wait-for" || command == "pause") {
+        waiting_ = true;
+        limit_ = command == "wait-for" ? timeout_ : toDuration(step.args.empty() ? "600" : value(0));
+        if (!checkWait(now)) state_ = State::Waiting;
+        return;
+    }
+    else if (command == "expect" || command == "expect-contains") {
+        std::string actual = target_.get(value(0));
+        if (command == "expect" && actual != value(1)) {
+            error = value(0) + " is " + quoted(actual) + ", not " + quoted(value(1));
+        }
+        else if (command == "expect-contains" && actual.find(value(1)) == std::string::npos) {
+            error = value(0) + " is " + quoted(actual) + ", without " + quoted(value(1));
+        }
+    }
+    else if (command == "timeout") {
+        timeout_ = toDuration(value(0));
+    }
+    else if (command == "on-error") {
+        continueOnError_ = value(0) == "continue";
+    }
+    else if (command == "log") {
+        write("Log: " + value(0));
+    }
+    else if (command == "section") {
+        closeSection();
+        section_ = value(0);
+        sectionOpen_ = true;
+        sectionRun_ = 0;
+        sectionFailures_ = 0;
+        sectionStarted_ = now;
+        write("Section: " + section_);
+        LOG_NOTICE("Automation", name_ << ": " << section_);
+    }
+    else if (command == "each") {
+        // Read once, as the loop starts: what its steps change doesn't change the rows it goes through
+        size_t limit = step.args.size() == 2 ? static_cast<size_t>(std::stoul(value(1))) : 100000;
+        rows_ = target_.rows(value(0), limit).items;
+        if (rows_.size() > limit) rows_.resize(limit);
+        entering_ = !rows_.empty();
+        note = count(rows_.size(), "row", "rows");
+    }
+    else if (command == "if" || command == "if-not") {
+        std::string actual = target_.get(value(0));
+        entering_ = (actual == value(1)) == (command == "if");
+        note = entering_ ? "yes" : "no: " + value(0) + " is " + quoted(actual);
+    }
+    complete(error, note, now);
+}
+
+bool Runner::checkWait(Clock::time_point now)
+{
+    const std::string& command = step_->command;
+    const Clock::duration elapsed = now - started_;
+    std::string actual;
+    bool over = false;
+    if (command == "pause") {
+        over = elapsed >= limit_;
+    }
+    else if (command == "wait") {
+        over = !target_.backgroundWork();
+    }
+    else {
+        actual = target_.get(value(0));
+        over = actual == value(1);
+    }
+    if (over) {
+        complete("", "", now);
+        return true;
+    }
+    if (elapsed >= limit_) {
+        complete(command == "wait" ? "Still busy after " + describe(limit_)
+                                   : value(0) + " is still " + quoted(actual) + " after " + describe(limit_),
+                 "", now);
+        return true;
+    }
+    return false;
+}
+
+void Runner::complete(const std::string& error, const std::string& note, Clock::time_point now)
+{
+    const Step& step = *step_;
+    waiting_ = false;
+    run_++;
+    if (step.command != "section") sectionRun_++;
+    if (!error.empty()) {
+        failures_++;
+        sectionFailures_++;
+    }
+    // log and section wrote their own lines
+    if (step.command != "log" && step.command != "section") {
+        std::string line = "Line " + std::to_string(step.line) + ": " + text_ + " -- " + (error.empty() ? "OK" : "FAILED")
+                         + " (" + describe(now - started_) + ")";
+        if (!error.empty()) line += ": " + error;
+        else if (!note.empty()) line += ": " + note;
+        write(line);
+        if (!error.empty()) {
+            for (const auto& [key, value] : target_.notes()) write("    " + key + " = " + value);
+        }
+    }
+
+    readyAt_ = now + options_.stepDelay;
+    frames_.back().next++;
+    if (!error.empty()) {
+        if (!continueOnError_) {
+            finish(State::Failed, "Failed at line " + std::to_string(step.line));
+            return;
+        }
+        skip();
+    }
+    else if (entering_) {
+        Frame body;
+        body.steps = &step.body;
+        body.loop = step.command == "each";
+        body.rows = std::move(rows_);
+        frames_.push_back(std::move(body));
+    }
+    entering_ = false;
+    rows_.clear();
+    state_ = State::Running;
+    settle();
+}
+
+void Runner::skip()
+{
+    // Inside each: on to its next row
+    for (size_t i = frames_.size(); i-- > 0;) {
+        if (frames_[i].loop) {
+            frames_.resize(i + 1);
+            frames_[i].next = frames_[i].steps->size();
+            return;
+        }
+    }
+    // Elsewhere: on to the next section of the recipe's top level, or its end
+    frames_.resize(1);
+    Frame& top = frames_.front();
+    while (top.next < top.steps->size() && (*top.steps)[top.next].command != "section") top.next++;
+}
+
+void Runner::settle()
+{
+    while (!frames_.empty()) {
+        Frame& top = frames_.back();
+        if (top.next < top.steps->size()) {
+            return;
+        }
+        if (top.loop && top.row + 1 < top.rows.size()) {
+            top.row++;
+            top.next = 0;
+            continue;
+        }
+        frames_.pop_back();
+    }
+    // Always "N steps", for scripts that read the line
+    finish(State::Finished, "Finished: " + std::to_string(run_) + " steps, " + std::to_string(failures_) + " failed");
+}
+
+void Runner::closeSection()
+{
+    if (!sectionOpen_) {
+        return;
+    }
+    sectionOpen_ = false;
+    write("Section " + section_ + ": " + count(sectionRun_, "step", "steps") + ", " + std::to_string(sectionFailures_)
+          + " failed (" + describe(now_ - sectionStarted_) + ")");
+    write("");
+}
+
+void Runner::finish(State state, const std::string& outcome)
+{
+    closeSection();
+    state_ = state;
+    outcome_ = outcome;
+    waiting_ = false;
+    frames_.clear();
+    write(outcome);
+    LOG_NOTICE("Automation", name_ << ": " << outcome);
+}
+
+void Runner::write(const std::string& line)
+{
+    if (!report_.is_open()) {
+        return;
+    }
+    // Flushed every line: the report is still useful if RetroFE is closed or crashes
+    report_ << line << '\n';
+    report_.flush();
+}
+
 }

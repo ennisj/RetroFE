@@ -299,6 +299,8 @@ if(NOT WIN32)
 endif()
 
 set(RETROFE_HEADERS
+	"${RETROFE_DIR}/Source/Automation/Recipe.h"
+	"${RETROFE_DIR}/Source/Automation/Runner.h"
 	"${RETROFE_DIR}/Source/Builtin/Builtin.h"
 	"${RETROFE_DIR}/Source/Collection/CollectionInfo.h"
 	"${RETROFE_DIR}/Source/Collection/CollectionInfoBuilder.h"
@@ -398,6 +400,8 @@ set(RETROFE_HEADERS
 )
 
 set(RETROFE_SOURCES
+	"${RETROFE_DIR}/Source/Automation/Recipe.cpp"
+	"${RETROFE_DIR}/Source/Automation/Runner.cpp"
 	"${RETROFE_DIR}/Source/Builtin/Builtin.cpp"
 	"${BUILTIN_FONT_SOURCE}"
 	"${RETROFE_DIR}/Source/Collection/CollectionInfo.cpp"
@@ -491,8 +495,6 @@ set(RETROFE_SOURCES
 	"${RETROFE_DIR}/Source/SDL.cpp"
 	"${SQLITE3_ROOT}/sqlite3.c"
 )
-
-list(APPEND RETROFE_SOURCES "${RETROFE_DIR}/Source/Automation/Recipe.cpp" "${RETROFE_DIR}/Source/Automation/Runner.cpp")
 
 # Emulator downloads (Source/Downloads): no SDL, so retrofe_tests builds them too
 set(RETROFE_DOWNLOADS_SOURCES
