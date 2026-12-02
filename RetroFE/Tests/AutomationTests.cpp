@@ -641,18 +641,22 @@ static Test::Suite automation("automation", [] {
         auto runner = start(target,
             "wait\n"                      // 1
             "on-error continue\n"         // 2
-            "wait 5\n"                    // 3
-            "timeout 2\n"                 // 4
-            "wait-for k done\n"           // 5
-            "wait-for k never\n"          // 6
-            "pause 3\n"                   // 7
-            "wait\n", folder);            // 8
+            "section A\n"                 // 3
+            "wait 5\n"                    // 4
+            "section B\n"                 // 5
+            "timeout 2\n"                 // 6
+            "wait-for k done\n"           // 7
+            "wait-for k never\n"          // 8
+            "section C\n"                 // 9
+            "pause 3\n"                   // 10
+            "wait\n", folder);            // 11
         check(runner->advance(now) == State::Waiting, "wait: busy");
         now = t0 + seconds(1);
         check(runner->advance(now) == State::Waiting, "still busy after a second");
         now = t0 + seconds(3);
         check(runner->advance(now) == State::Running, "the work is done: on");
         check(runner->advance(now) == State::Running, "on-error continue");
+        check(runner->advance(now) == State::Running, "section A");
 
         busyUntil = t0 + seconds(100);
         check(runner->advance(now) == State::Waiting, "wait 5: busy");
@@ -662,6 +666,7 @@ static Test::Suite automation("automation", [] {
         check(runner->advance(now) == State::Running && runner->failures() == 1, "5 s: failed");
         busyUntil = now;
 
+        check(runner->advance(now) == State::Running && runner->section() == "B", "on at the next section");
         check(runner->advance(now) == State::Running, "timeout 2");
         check(runner->advance(now) == State::Waiting, "wait-for: not yet");
         target.values["k"] = "done";
@@ -673,6 +678,7 @@ static Test::Suite automation("automation", [] {
         now += seconds(0.1);
         check(runner->advance(now) == State::Running && runner->failures() == 2, "2 s, the timeout: failed");
 
+        check(runner->advance(now) == State::Running && runner->section() == "C", "section C");
         check(runner->advance(now) == State::Waiting, "pause");
         now += seconds(2.9);
         check(runner->advance(now) == State::Waiting, "still pausing");
@@ -687,13 +693,13 @@ static Test::Suite automation("automation", [] {
         check(runner->advance(now) == State::Finished && runner->failures() == 3, "600 s: failed, and that was the last step");
 
         std::string report = readFile(folder + "/report.txt");
-        for (const std::string part : { "Line 1: wait -- OK (3.0 s)", "Line 3: wait 5 -- FAILED (5.0 s): Still busy after 5.0 s",
-                                         "Line 5: wait-for k done -- OK (1.0 s)",
-                                         "Line 6: wait-for k never -- FAILED (2.0 s): k is still \"done\" after 2.0 s",
-                                         "Line 7: pause 3 -- OK (3.0 s)", "Line 8: wait -- FAILED (600.0 s): Still busy after 600.0 s" }) {
+        for (const std::string part : { "Line 1: wait -- OK (3.0 s)", "Line 4: wait 5 -- FAILED (5.0 s): Still busy after 5.0 s",
+                                         "Line 7: wait-for k done -- OK (1.0 s)",
+                                         "Line 8: wait-for k never -- FAILED (2.0 s): k is still \"done\" after 2.0 s",
+                                         "Line 10: pause 3 -- OK (3.0 s)", "Line 11: wait -- FAILED (600.0 s): Still busy after 600.0 s" }) {
             check(contains(report, part), "the report has \"" + part + "\":\n" + report);
         }
-        checkEqual(lastLine(report), "Finished: 8 steps, 3 failed", "the last line");
+        checkEqual(lastLine(report), "Finished: 11 steps, 3 failed", "the last line");
 
         FakeTarget idle;
         auto quick = start(idle, "wait\nwait-for k \n", makeRoot("automation-waits-idle"));
