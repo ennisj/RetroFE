@@ -149,6 +149,9 @@ namespace Automation
         size_t failures() const { return failures_; }
         // The report's last line once done: "Finished: N steps, M failed", "Stopped" or "Failed at line L"
         const std::string& outcome() const { return outcome_; }
+        // The last step that failed, "line L: why", or "" (what Manage shows
+        // when the recipe stops there)
+        const std::string& lastError() const { return lastError_; }
 
     private:
         // Where the steps are: a block's body and the next step of it
@@ -169,7 +172,7 @@ namespace Automation
         void finish(State state, const std::string& outcome);
         void closeSection();
         void write(const std::string& line);
-        std::string expandRowOf(const std::string& text) const;   // ${row.*} of the innermost each's row
+        std::string expandRowOf(const std::string& text) const;   // ${row.*} of the innermost each's row, and captures
         std::string value(size_t arg) const;      // the step under way's argument, ${row.*} expanded
 
         Target& target_;
@@ -177,7 +180,7 @@ namespace Automation
         Options options_;
         std::ofstream report_;
         std::string name_;
-        Variables captures_;
+        Variables captures_;   // capture's variables, by name, as last read
 
         std::vector<Frame> frames_;
         const Step* step_ = nullptr;     // the step under way or last run
@@ -202,5 +205,6 @@ namespace Automation
         size_t sectionFailures_ = 0;
         Clock::time_point sectionStarted_{};
         std::string outcome_;
+        std::string lastError_;
     };
 }

@@ -217,11 +217,16 @@ Recipe parse(const std::string& text, const Variables& variables)
                 }
             }
             else if (command == "capture") {
-                if (args.size() != 2 || args[0].empty() || args[0].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos || args[0] == "ROOT" || args[0] == "RECIPE") {
-                    problems.push_back("capture takes a valid name and a key");
+                const bool named = args.size() == 2 && !args[0].empty()
+                    && args[0].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos;
+                if (!named) {
+                    problems.push_back("capture takes a name (letters, digits and _) and a key");
+                }
+                else if (args[0] == "ROOT" || args[0] == "RECIPE" || variables.count(args[0])) {
+                    problems.push_back("${" + args[0] + "} is set by RetroFE, so it can't be captured");
                 }
                 else {
-                    // Keep the placeholder until the runner reads the binding.
+                    // Known from here on; the runner fills it in when the step runs
                     knownVariables[args[0]] = "${" + args[0] + "}";
                 }
             }

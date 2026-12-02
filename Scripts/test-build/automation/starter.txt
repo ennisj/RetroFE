@@ -9,6 +9,11 @@
 #
 # Each part is a section, so the report sums them up. Any failure stops the
 # recipe: later parts need what the earlier ones made.
+#
+# Safe to run again on an install it set up (Continue RetroFE-Large.bat runs
+# it before the Large recipes): RetroArch, a core or a system that's there
+# already is left as it is, and a second Add games copies nothing new, which
+# counts as done (system:importComplete).
 
 on-error stop
 
@@ -18,8 +23,10 @@ section RetroArch
 open download-emulators
 wait
 open download-emulator id=emulator-retroarch
-action download.install
-wait 900
+if-not download:isInstalled yes
+  action download.install
+  wait 900
+end
 expect download:isInstalled yes
 
 # Each core makes its own launcher, "RetroArch " and the core's name from
@@ -29,58 +36,73 @@ section Cores
 open download-cores
 wait
 open download-core core=fceumm
-action download.install
-wait 900
+if-not download:isInstalled yes
+  action download.install
+  wait 900
+  expect-contains download:message with the launcher RetroArch FCEUmm.
+end
 expect download:isInstalled yes
 expect download:launcher RetroArch FCEUmm
-expect-contains download:message with the launcher RetroArch FCEUmm.
 open download-core core=genesis_plus_gx
-action download.install
-wait 900
+if-not download:isInstalled yes
+  action download.install
+  wait 900
+  expect-contains download:message with the launcher RetroArch Genesis Plus GX.
+end
 expect download:isInstalled yes
 expect download:launcher RetroArch Genesis Plus GX
-expect-contains download:message with the launcher RetroArch Genesis Plus GX.
 open download-core core=mame2003_plus
-action download.install
-wait 900
+if-not download:isInstalled yes
+  action download.install
+  wait 900
+  expect-contains download:message with the launcher RetroArch MAME 2003-Plus.
+end
 expect download:isInstalled yes
 expect download:launcher RetroArch MAME 2003-Plus
-expect-contains download:message with the launcher RetroArch MAME 2003-Plus.
 
-# Systems > Add a system, once per launcher. Choosing the launcher suggests a
-# name and extensions from its core's info file; the names typed here match
-# the staged folders. fceumm doesn't list dat, and Little Lancelot is a .dat.
-# The wait after each is the library being read again, so the next screen
-# sees the new system.
+# Systems > Add a system, once per launcher, unless a system of that name is
+# there. Choosing the launcher suggests extensions from its core's info file
+# (the name typed first stays); the names match the staged folders. fceumm
+# doesn't list dat, and Little Lancelot is a .dat. The wait after each is the
+# library being read again, so the next screen sees the new system.
 section Systems
 open system-add
-set system:addLauncher RetroArch FCEUmm
-expect system:addExtensions fds,nes,unf,unif
 set system:addName Nintendo Entertainment System
-set system:addExtensions fds,nes,unf,unif,dat
-expect system:addMenu Main
-action system.create
-wait
+if-not system:addNameTaken yes
+  set system:addLauncher RetroArch FCEUmm
+  expect system:addExtensions fds,nes,unf,unif
+  expect system:addName Nintendo Entertainment System
+  set system:addExtensions fds,nes,unf,unif,dat
+  expect system:addMenu Main
+  action system.create
+  wait
+end
 
 open system-add
-set system:addLauncher RetroArch Genesis Plus GX
-expect-contains system:addExtensions gen
 set system:addName Sega Genesis
-expect system:addMenu Main
-action system.create
-wait
+if-not system:addNameTaken yes
+  set system:addLauncher RetroArch Genesis Plus GX
+  expect-contains system:addExtensions gen
+  expect system:addMenu Main
+  action system.create
+  wait
+end
 
 open system-add
-set system:addLauncher RetroArch MAME 2003-Plus
-expect-contains system:addExtensions zip
 set system:addName MAME
-expect system:addMenu Main
-action system.create
-wait
+if-not system:addNameTaken yes
+  set system:addLauncher RetroArch MAME 2003-Plus
+  expect-contains system:addExtensions zip
+  expect system:addMenu Main
+  action system.create
+  wait
+end
 
 # Add games for each system from its staged roms folder: Include subfolders
 # (NES's Contra is in "More games") and Copy artwork too, both on. Choosing
-# the folder counts its games; Copy copies them and their artwork.
+# the folder counts its games; Copy copies them and their artwork, or says
+# "No new games" when they're all there already: either way every game found
+# is in the system then (system:importComplete).
 section NES games
 open system-add-games "id=Nintendo Entertainment System"
 set system:importSubfolders yes
@@ -91,7 +113,7 @@ expect system:importMessage 12 games found
 expect system:importArtworkFound yes
 action system.copyGames
 wait
-expect-contains system:importMessage Copied 12 games into
+expect system:importComplete yes
 
 section Genesis games
 open system-add-games "id=Sega Genesis"
@@ -103,7 +125,7 @@ expect system:importMessage 10 games found
 expect system:importArtworkFound yes
 action system.copyGames
 wait
-expect-contains system:importMessage Copied 10 games into
+expect system:importComplete yes
 
 section MAME games
 open system-add-games id=MAME
@@ -115,7 +137,7 @@ expect system:importMessage 10 games found
 expect system:importArtworkFound yes
 action system.copyGames
 wait
-expect-contains system:importMessage Copied 10 games into
+expect system:importComplete yes
 
 # Back on the hub, where the owner looks next
 section Done

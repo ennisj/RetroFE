@@ -65,6 +65,7 @@ ManagerUI::ManagerUI(Configuration& config, UserInput& input)
     // Setup reads firstCollection as RetroFE uses it (command-line overrides included)
     Setup::setConfiguration(&config_);
     afterReload_.started();   // what the last RetroFE kept for after its reload is this one's
+    automationTarget().ui = this;   // recipes still running carry on here
 }
 
 ManagerUI::~ManagerUI()
@@ -73,6 +74,9 @@ ManagerUI::~ManagerUI()
     launches_.shutdown();
     afterReload_.shutdown();
     deInitialize();
+    if (automationTarget().ui == this) {
+        automationTarget().ui = nullptr;   // until the RetroFE that comes back from the reload makes its own
+    }
     Setup::setConfiguration(nullptr);
 }
 
@@ -922,6 +926,10 @@ void ManagerUI::noteInput(const SDL_Event& e)
 
 bool ManagerUI::handleEvent(const SDL_Event& e)
 {
+    // Recipes are running: they have the screens to themselves
+    if (open_ && context_ && automating()) {
+        return automationInput(e);
+    }
     if (open_) {
         noteInput(e);
     }
@@ -1130,6 +1138,18 @@ bool ManagerUI::handleEvent(const SDL_Event& e)
 
 void ManagerUI::navigate(const Controls& held, float now)
 {
+    using Control = Manager::ImGuiScreen::Control;
+    if (automating()) {
+        // Recipes are running: Back asks to stop them, anything else carries on
+        for (size_t i = 0; i < held.size(); i++) {
+            if (held[i] && !navHeld_[i] && automating()) {
+                if (i == static_cast<size_t>(Control::Back)) automationBack();
+                else askingToStop_ = false;
+            }
+        }
+        navHeld_ = held;
+        return;
+    }
     // A control held down (a pad's direction scrolling a list) is input too, though it sends no new events
     if (std::any_of(held.begin(), held.end(), [](bool down) { return down; })) {
         lastInput_ = SDL_GetTicks();
@@ -1145,7 +1165,6 @@ void ManagerUI::navigate(const Controls& held, float now)
         navHeld_ = held;
         return;
     }
-    using Control = Manager::ImGuiScreen::Control;
     // Controls' order; page up/down jump to a form's pinned action bar and back
     static constexpr FormWidget::Nav navs[] = {
         FormWidget::Nav::Up, FormWidget::Nav::Down, FormWidget::Nav::Left,
@@ -1303,6 +1322,11 @@ void ManagerUI::update(float dt)
     else {
         view_.update(window_, model_);
     }
+    // The recipes of retrofe --automate: a step at a time, Manage running meanwhile
+    updateAutomation();
+    if (!open_) {
+        return;   // a step's action closed Manage (a reload it asked for), or --automate-quit
+    }
     if (checkRestored_ && Manager::LaunchReturnWait::ready(library_ && library_->index(),
         library_ && library_->status().state == Library::Indexer::State::Building)) {
         checkRestored_ = false;
@@ -1335,6 +1359,7 @@ void ManagerUI::update(float dt)
              || (library_ && library_->status().state == Library::Indexer::State::Building);
     hold.imguiScreen = screen_ != nullptr;
     hold.problem = statusKind_ == Forms::StatusKind::Error && !status_.empty();
+    hold.automation = automating();
     hold.interacting = widget_ ? widget_->dropdownOpen() || widget_->confirmationArmed()
                                : !screen_ && (view_.dropdownOpen() || view_.confirmationArmed());
     hold.sinceInputMs = SDL_GetTicks() - lastInput_;
@@ -1598,10 +1623,25 @@ void ManagerUI::drawPage()
 
 void ManagerUI::render()
 {
-    if (!context_ || page_ || (!open_ && !launchNotice_.visible())) {
+    const bool automationLine = open_ && automating();
+    if (!context_ || (page_ && !automationLine) || (!open_ && !launchNotice_.visible())) {
         return;
     }
     ImGui::SetCurrentContext(context_);
+    if (page_) {
+        // A layout-drawn screen: only the automation's line goes over it
+        ImGuiIO& io = ImGui::GetIO();
+        ImGuiConfigFlags flags = io.ConfigFlags;
+        io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+        ImGui_ImplSDLRenderer2_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+        drawAutomationLine();
+        ImGui::Render();
+        ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer_);
+        io.ConfigFlags = flags;
+        return;
+    }
     if (!open_) {
         ImGuiIO& io = ImGui::GetIO();
         ImGuiConfigFlags flags = io.ConfigFlags;
@@ -1634,6 +1674,9 @@ void ManagerUI::render()
     }
     else {
         drawWindow();
+    }
+    if (automationLine && open_) {
+        drawAutomationLine();
     }
 
     ImGui::Render();
@@ -1868,4 +1911,232 @@ void ManagerUI::drawWindow()
     else if (result) {
         handleResult(*result);
     }
+}
+
+// --- Automation (retrofe --automate) -------------------------------------------------------
+
+// The recipes' steps as a person would take them in this window: a screen is
+// opened over the hub (so the crumbs and Back work afterwards), a value set
+// shows in its field, an action's result is handled as a press's would be.
+// One static object, pointing at the ManagerUI of the moment, since the
+// session's runner keeps it across RetroFE's reloads.
+class ManagerUI::AutomationTarget : public Automation::Target
+{
+public:
+    ManagerUI* ui = nullptr;
+
+    std::string open(const std::string& form, const Forms::Params& params) override
+    {
+        if (!ui || !ui->open_) {
+            return "Manage isn't open.";
+        }
+        if (!ui->form(form)) {
+            return "There's no screen called " + form + ".";
+        }
+        // Leaving drops what the screens open now haven't saved, as leaving
+        // a second time after the warning does
+        if (ui->screen_ && !ui->screen_->leaving().empty()) {
+            ui->screen_->discard();
+        }
+        for (const Navigator::Frame& frame : ui->nav_.frames()) {
+            const Manager::Screen screen{ frame.form, frame.params };
+            if (!ui->model_.leaving(screen).empty()) {
+                ui->model_.discard(screen);
+            }
+        }
+        ui->launchReturn_.reset();
+        ui->browserOpening_.reset();
+        ui->nav_.open("manage");
+        if (form != "manage") {
+            ui->nav_.push(form, params, {});
+        }
+        ui->show();
+        return "";
+    }
+
+    void set(const std::string& key, const std::string& value) override
+    {
+        if (!ui) {
+            return;
+        }
+        const std::string before = ui->model_.get(key);
+        ui->model_.set(key, value);
+        if (ui->widget_) {
+            // The field set is where the person would be
+            ui->widget_->focusOn(key);
+            if (ui->model_.get(key) != before) ui->widget_->markEdited();
+            ui->widget_->invalidate();
+        }
+    }
+
+    std::string get(const std::string& key) override
+    {
+        return ui ? ui->model_.get(key) : "";
+    }
+
+    Forms::Rows rows(const std::string& key, size_t limit) override
+    {
+        return ui ? ui->model_.rows(key, limit) : Forms::Rows{};
+    }
+
+    std::string actionProblem(const std::string& action) override
+    {
+        return ui ? ui->model_.actionProblem(action) : "Manage isn't open.";
+    }
+
+    Forms::Model::Result runAction(const std::string& action) override
+    {
+        if (!ui) {
+            return {};
+        }
+        if (ui->widget_) ui->widget_->focusOn(action);
+        Forms::Model::Result result = ui->model_.runAction(action);
+        ui->handleResult(result);
+        if (ui->widget_) ui->widget_->invalidate();
+        return result;
+    }
+
+    bool backgroundWork() override
+    {
+        return ui && (ui->model_.backgroundWork() || (ui->screen_ && ui->screen_->backgroundWork()) || ui->browserOpening_
+                      || (ui->library_ && ui->library_->status().state == Library::Indexer::State::Building));
+    }
+
+    // What the screen says (its status line), then its messages and statuses as the model has them
+    std::vector<std::pair<std::string, std::string>> notes() override
+    {
+        std::vector<std::pair<std::string, std::string>> result;
+        if (!ui) {
+            return result;
+        }
+        if (!ui->status_.empty()) {
+            result.emplace_back("shown", ui->status_);
+        }
+        for (auto& note : Automation::ModelTarget(ui->model_).notes()) {
+            result.push_back(std::move(note));
+        }
+        return result;
+    }
+};
+
+ManagerUI::AutomationTarget& ManagerUI::automationTarget()
+{
+    static AutomationTarget target;
+    return target;
+}
+
+void ManagerUI::automate(Automation::Session::Options options)
+{
+    automation_ = std::make_unique<Automation::Session>(std::move(options));
+}
+
+int ManagerUI::endAutomation()
+{
+    if (!automation_) {
+        return Automation::ExitSucceeded;
+    }
+    automation_->stop();   // when it's still going (the window was closed): its report says Stopped
+    return automation_->exitCode();
+}
+
+bool ManagerUI::takeQuitRequest()
+{
+    bool quit = quitRequested_;
+    quitRequested_ = false;
+    return quit;
+}
+
+void ManagerUI::updateAutomation()
+{
+    if (!automating() || askingToStop_) {
+        return;   // a question waiting holds the recipe where it is
+    }
+    automationTarget().ui = this;
+    automation_->advance(automationTarget(), Automation::Runner::Clock::now());
+    if (automation_->done()) {
+        finishAutomation();
+    }
+}
+
+void ManagerUI::finishAutomation()
+{
+    askingToStop_ = false;
+    if (automation_->quitWhenDone()) {
+        // As quitting does: the changes are saved, and there's no reload to come back from
+        close();
+        reloadRequested_ = false;
+        afterReload_.clear();
+        quitRequested_ = true;
+        return;
+    }
+    // Shown where the recipe ended. An error (it stopped at a failure) holds the
+    // reload until the next press; anything else survives the reload that follows
+    // (update() hands status_ to AfterReload)
+    if (open_) {
+        setStatus(automation_->outcome(), automation_->outcomeIsError() ? Forms::StatusKind::Error
+                                        : automation_->exitCode() == Automation::ExitSucceeded ? Forms::StatusKind::Success
+                                                                                              : Forms::StatusKind::Info);
+    }
+}
+
+bool ManagerUI::automationInput(const SDL_Event& e)
+{
+    switch (e.type) {
+    case SDL_KEYDOWN:
+        if (!e.key.repeat) {
+            if (e.key.keysym.sym == SDLK_ESCAPE) {
+                // Escape is usually the Back control too: this press is dealt with here, not again in navigate()
+                navHeld_[static_cast<size_t>(Manager::ImGuiScreen::Control::Back)] = true;
+                automationBack();
+            }
+            else {
+                askingToStop_ = false;   // anything else carries on
+            }
+        }
+        return true;
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_FINGERDOWN:
+        askingToStop_ = false;
+        return true;
+    case SDL_TEXTINPUT:
+    case SDL_TEXTEDITING:
+    case SDL_MOUSEWHEEL:
+    case SDL_MOUSEMOTION:
+    case SDL_FINGERMOTION:
+        return true;
+    default:
+        // Releases (so nothing stays held), pads (their Back is read in
+        // navigate()) and devices coming and going reach RetroFE's input
+        return false;
+    }
+}
+
+void ManagerUI::automationBack()
+{
+    if (!askingToStop_) {
+        askingToStop_ = true;
+        LOG_NOTICE("Automation", "Asked whether to stop");
+        return;
+    }
+    askingToStop_ = false;
+    LOG_NOTICE("Automation", "Stopped by the user");
+    automation_->stop();
+    finishAutomation();
+}
+
+void ManagerUI::drawAutomationLine()
+{
+    // On the foreground draw list, so it's over the screen whatever window has focus
+    ImGuiIO& io = ImGui::GetIO();
+    const std::string text = askingToStop_ ? "Stop the automation? Press Escape (or Back) again to stop it, anything else to carry on."
+                                           : automation_->progress();
+    const float padding = 8.0f * scale_;
+    const float wrap = io.DisplaySize.x * 0.8f;
+    const ImVec2 size = ImGui::CalcTextSize(text.c_str(), nullptr, false, wrap);
+    const ImVec2 at((io.DisplaySize.x - size.x) * 0.5f, padding * 1.5f);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(ImVec2(at.x - padding * 1.5f, at.y - padding), ImVec2(at.x + size.x + padding * 1.5f, at.y + size.y + padding),
+                        IM_COL32(16, 20, 28, 235), 6.0f * scale_);
+    draw->AddText(ImGui::GetFont(), ImGui::GetFontSize(), at,
+                  askingToStop_ ? IM_COL32(255, 205, 90, 255) : IM_COL32(235, 240, 245, 255), text.c_str(), nullptr, wrap);
 }

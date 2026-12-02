@@ -25,6 +25,7 @@
 #include "StarterFixtures.h"
 #include "../Source/Automation/Recipe.h"
 #include "../Source/Automation/Runner.h"
+#include "../Source/Automation/Session.h"
 #include "../Source/Database/Configuration.h"
 #include "../Source/Downloads/Emulators.h"
 #include "../Source/Downloads/Hash.h"
@@ -449,16 +450,63 @@ static Test::Suite automation("automation", [] {
               "a missing file is one error, at line 0: " + errorsOf(missing));
     });
 
-    run("automation capture: validates names and expands values at runtime", [] {
-        check(!Automation::parse("log ${missing}\n", {}).errors.empty(), "use before capture fails");
-        check(!Automation::parse("capture ROOT key\n", {}).errors.empty(), "reserved name fails");
-        check(!Automation::parse("capture bad.name key\n", {}).errors.empty(), "invalid name fails");
+    run("automation parser: capture, and its variable from there on", [] {
+        Automation::Recipe recipe = Automation::parse(
+            "capture launcher_2 download:launcher\n"
+            "set system:addLauncher ${launcher_2}\n"
+            "if x y\n"
+            "  capture inner k\n"
+            "end\n"
+            "log ${inner}\n", {});
+        check(recipe.errors.empty(), "captured names are known after their capture, blocks too: " + errorsOf(recipe));
+        checkEqual(joined(recipe.steps[0].args), "launcher_2|download:launcher", "capture's name and key");
+        checkEqual(joined(recipe.steps[1].args), "system:addLauncher|${launcher_2}", "kept for the runner to fill in");
+
+        Automation::Recipe early = Automation::parse("log ${later}\ncapture later k\nlog ${never}\n", {});
+        checkEqual(errorsOf(early), "1: Unknown variable ${later}; 3: Unknown variable ${never}", "a use before its capture in the file");
+        const std::vector<std::pair<std::string, std::string>> bad = {
+            { "capture ROOT k\n", "1: ${ROOT} is set by RetroFE, so it can't be captured" },
+            { "capture RECIPE k\n", "1: ${RECIPE} is set by RetroFE, so it can't be captured" },
+            { "capture row.id k\n", "1: capture takes a name (letters, digits and _) and a key" },
+            { "capture a-b k\n", "1: capture takes a name (letters, digits and _) and a key" },
+            { "capture name\n", "1: capture takes a name (letters, digits and _) and a key" },
+            { "capture name k extra\n", "1: capture takes a name (letters, digits and _) and a key" },
+        };
+        for (const auto& [text, error] : bad) {
+            checkEqual(errorsOf(Automation::parse(text, {})), error, text);
+        }
+        Automation::Recipe withRoot = Automation::parse("capture ROOT k\n", { { "ROOT", "/r" } });
+        check(!withRoot.errors.empty(), "ROOT with the real variables too");
+    });
+
+    run("automation runner: capture reads a binding into a variable for later steps", [] {
+        std::string folder = makeRoot("automation-capture");
         FakeTarget target;
-        target.values["source"] = "value with spaces";
-        auto runner = start(target, "capture saved source\nset destination ${saved}\nexpect destination value with spaces\n", makeRoot("automation-capture"));
+        target.values["source"] = "value with ${row.id} and spaces";
+        target.rowSets["list"] = { row("a", "A") };
+        auto ran = start(target,
+            "if never yes\n"                      // 1
+            "  capture skipped source\n"          // 2
+            "end\n"                               // 3
+            "set empty [${skipped}]\n"            // 4
+            "capture saved source\n"              // 5
+            "set destination ${saved}\n"          // 6
+            "each list\n"                         // 7
+            "  set ${row.id} ${saved}\n"          // 8
+            "end\n"                               // 9
+            "set source changed\n"                // 10
+            "set after ${saved}\n"                // 11
+            "capture saved source\n"              // 12
+            "set again ${saved}\n", folder);      // 13
         Clock::time_point now = t0;
-        check(runToEnd(*runner, now) == State::Finished && runner->succeeded(), "capture is substituted");
-        checkEqual(target.values["destination"], "value with spaces", "captured value");
+        check(runToEnd(*ran, now) == State::Finished && ran->succeeded(), "finished");
+        checkEqual(target.get("empty"), "[]", "a capture that didn't run is empty");
+        checkEqual(target.get("destination"), "value with ${row.id} and spaces", "the value as read, not expanded again");
+        checkEqual(target.get("a"), "value with ${row.id} and spaces", "inside each too");
+        checkEqual(target.get("after"), "value with ${row.id} and spaces", "read once, when it ran");
+        checkEqual(target.get("again"), "changed", "a second capture replaces it");
+        std::string report = readFile(folder + "/report.txt");
+        check(contains(report, "Line 5: capture saved source -- OK (0.0 s): \"value with ${row.id} and spaces\""), "the report says what was read: " + report);
     });
 
     // --- The runner ---------------------------------------------------------------------------
@@ -810,6 +858,226 @@ static Test::Suite automation("automation", [] {
               "and says why");
     });
 
+    // --- retrofe --automate: the command line, and the recipes one after another ----------------
+
+    run("automation command line: --automate and --automate-quit, the rest left as it was", [] {
+        Automation::CommandLine line = Automation::parseCommandLine({ "retrofe", "-fullscreen", "no", "--automate", "C:\\a b\\starter.txt",
+            "--automate-quit", "-automate", "-odd.txt", "-log", "ALL", "--automate=large-systems.txt" });
+        checkEqual(line.error, "", "no error");
+        checkEqual(joined(line.recipes), "C:\\a b\\starter.txt|-odd.txt|large-systems.txt", "the files in order, whatever they look like");
+        check(line.quit, "--automate-quit");
+        checkEqual(joined(line.rest), "retrofe|-fullscreen|no|-log|ALL", "the other options, as the settings pairs read them");
+
+        Automation::CommandLine plain = Automation::parseCommandLine({ "retrofe", "-version" });
+        check(plain.recipes.empty() && !plain.quit && plain.error.empty() && joined(plain.rest) == "retrofe|-version", "none: as before");
+        check(joined(Automation::parseCommandLine({ "retrofe" }).rest) == "retrofe", "no arguments");
+        checkEqual(Automation::parseCommandLine({ "retrofe", "--automate" }).error, "--automate needs a recipe file", "no file");
+        checkEqual(Automation::parseCommandLine({ "retrofe", "--automate=" }).error, "--automate needs a recipe file", "an empty one");
+        checkEqual(Automation::parseCommandLine({ "retrofe", "--automate-quit" }).error, "--automate-quit goes with --automate FILE",
+                   "nothing to quit after");
+        checkEqual(fs::u8path(Automation::reportPathFor("/r", "/x/y/large-emulators.txt")).generic_u8string(),
+                   "/r/automation/large-emulators-report.txt", "<root>/automation/<stem>-report.txt");
+    });
+
+    run("automation session: the recipes in order, once Manage is ready, a report each", [] {
+        const std::string root = makeRoot("automation-session");
+        writeFile(root + "/recipes/first.txt", "set a 1\nsection Second part\nset b 2\n");
+        writeFile(root + "/recipes/second.txt", "expect a 1\n");
+        FakeTarget target;
+        bool busy = true;
+        target.busy = [&] { return busy; };
+        Automation::Session::Options options;
+        options.recipes = { root + "/recipes/first.txt", root + "/recipes/second.txt" };
+        options.root = root;
+        Automation::Session session(options);
+        check(std::chrono::duration<double>(options.stepDelay).count() == 0.4, "0.4 s between steps by default");
+        checkEqual(session.progress(), "Automation: getting ready", "before it starts");
+        Clock::time_point now = t0;
+        session.advance(target, now);
+        check(!session.started() && target.calls.empty(), "it waits while Manage reads the library as it opens");
+        check(!session.done() && session.exitCode() == Automation::ExitFailed, "not done: not a success yet");
+        busy = false;
+        session.advance(target, now);
+        check(session.started() && session.running() && target.get("a") == "1", "then the first step");
+        checkEqual(session.progress(), "Automation: first.txt, step 1 of 3: set a 1", "the line Manage shows");
+        session.advance(target, now + seconds(0.3));
+        check(target.get("b").empty(), "0.3 s: the next waits");
+        for (int i = 0; i < 100 && !session.done(); i++) {
+            now += seconds(0.4);
+            session.advance(target, now);
+            if (target.get("b") == "2" && session.runner() && session.runner()->recipeName() == "second.txt" && !session.done()) {
+                check(contains(session.progress(), "Automation: second.txt, ") , "the second recipe: " + session.progress());
+            }
+        }
+        check(session.done() && !session.running(), "done");
+        checkEqual(session.outcome(), "Automation finished: 4 steps, no failures", "the outcome");
+        check(!session.outcomeIsError() && session.exitCode() == Automation::ExitSucceeded, "exit code 0");
+        checkEqual(session.progress(), "", "no line once done");
+        checkEqual(lastLine(readFile(root + "/automation/first-report.txt")), "Finished: 3 steps, 0 failed", "first's report");
+        checkEqual(lastLine(readFile(root + "/automation/second-report.txt")), "Finished: 1 steps, 0 failed", "second's report");
+        session.advance(target, now + seconds(10));
+        check(session.done(), "it stays done");
+    });
+
+    run("automation session: failures, a stop at a failure, a stop asked for, and a recipe with errors", [] {
+        const std::string root = makeRoot("automation-session-outcomes");
+        const auto report = [](const std::string& stem) {
+            return (fs::path("automation") / (stem + "-report.txt")).make_preferred().u8string();
+        };
+        writeFile(root + "/continue.txt", "on-error continue\nsection A\nexpect a 2\nsection B\nset c 3\n");
+        writeFile(root + "/stop.txt", "set a 1\nexpect a 2\n");
+        writeFile(root + "/later.txt", "set later yes\n");
+        writeFile(root + "/bad.txt", "set a 1\nfrobnicate\n");
+        auto session = [&](std::vector<std::string> recipes) {
+            Automation::Session::Options options;
+            for (auto& recipe : recipes) recipe = root + "/" + recipe;
+            options.recipes = recipes;
+            options.root = root;
+            options.stepDelay = Clock::duration::zero();
+            return std::make_unique<Automation::Session>(options);
+        };
+        auto drive = [](Automation::Session& session, FakeTarget& target) {
+            Clock::time_point now = t0;
+            for (int i = 0; i < 1000 && !session.done(); i++) session.advance(target, now);
+        };
+
+        FakeTarget target;
+        auto failing = session({ "continue.txt", "later.txt" });
+        drive(*failing, target);
+        checkEqual(failing->outcome(), "Automation finished: 6 steps, 1 failed, see " + report("continue"), "on-error continue: the next runs too");
+        check(target.get("c") == "3" && target.get("later") == "yes" && !failing->outcomeIsError() && failing->exitCode() == Automation::ExitFailed, "exit code 1");
+
+        FakeTarget stopped;
+        auto stopping = session({ "stop.txt", "later.txt" });
+        drive(*stopping, stopped);
+        checkEqual(stopping->outcome(), "Automation stopped at stop.txt line 2: a is \"1\", not \"2\". See " + report("stop"),
+                   "on-error stop: the failure, where it was");
+        check(stopping->outcomeIsError() && stopping->exitCode() == Automation::ExitFailed, "an error, exit code 1");
+        check(stopped.get("later").empty() && !fs::exists(root + "/automation/later-report.txt"), "and nothing after it runs");
+
+        FakeTarget waiting;
+        auto asked = session({ "later.txt" });
+        waiting.busy = [] { return false; };
+        writeFile(root + "/long.txt", "section Long\nwait-for never yes\nset after yes\n");
+        auto longer = session({ "long.txt", "later.txt" });
+        Clock::time_point now = t0;
+        for (int i = 0; i < 5; i++) longer->advance(waiting, now);
+        check(longer->running(), "waiting for something");
+        longer->stop();
+        checkEqual(longer->outcome(), "Automation stopped by you at long.txt step 2 of 3. See " + report("long"), "Escape, confirmed");
+        check(longer->done() && !longer->outcomeIsError() && longer->exitCode() == Automation::ExitFailed, "exit code 1");
+        checkEqual(lastLine(readFile(root + "/automation/long-report.txt")), "Stopped", "the report says so");
+        check(waiting.get("after").empty() && waiting.get("later").empty(), "nothing more ran");
+        asked->stop();
+        check(asked->done() && asked->exitCode() == Automation::ExitFailed && asked->outcome() == "Automation stopped before it started.",
+              "stopped before it started: " + asked->outcome());
+
+        FakeTarget untouched;
+        auto broken = session({ "later.txt", "bad.txt", "missing.txt" });
+        drive(*broken, untouched);
+        checkEqual(broken->outcome(), "Automation didn't start: bad.txt, missing.txt have errors, see " + report("bad") + ", " + report("missing"),
+                   "every recipe is read first");
+        check(broken->outcomeIsError() && broken->exitCode() == Automation::ExitUnreadable, "exit code 2");
+        check(untouched.calls.empty(), "and none runs, the good one either");
+        check(contains(readFile(root + "/automation/bad-report.txt"), "Line 2: Unknown step \"frobnicate\""), "the errors are in its report");
+        check(contains(readFile(root + "/automation/missing-report.txt"), "Can't read"), "and a missing file");
+    });
+
+    run("automation: every shipped recipe parses", [] {
+        const fs::path folder = (fs::path(RETROFE_FIXTURES_DIR) / ".." / "automation").lexically_normal();
+        std::set<std::string> names;
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(folder, ec)) {
+            if (entry.path().extension() == ".txt") names.insert(entry.path().filename().string());
+        }
+        for (const std::string name : { "starter.txt", "large-emulators.txt", "large-systems.txt", "ci-smoke.txt" }) {
+            check(names.count(name) == 1, name + " is there");
+        }
+        std::vector<fs::path> recipes;
+        for (const std::string& name : names) recipes.push_back(folder / name);
+        // make_large_recipe.py's output for the fake share of its tests (test_make_large_recipe.py)
+        recipes.push_back((fs::path(RETROFE_FIXTURES_DIR) / ".." / "tests" / "large-systems-fake.txt").lexically_normal());
+        for (const fs::path& path : recipes) {
+            Automation::Recipe recipe = Automation::load(path.u8string(), makeRoot("automation-shipped"));
+            check(recipe.errors.empty() && recipe.stepCount > 5, path.filename().string() + " parses: " + errorsOf(recipe));
+        }
+    });
+
+    // --- ci-smoke.txt, headless -----------------------------------------------------------------
+
+    // Scripts/test-build/automation/ci-smoke.txt, which the Windows CI runs in
+    // the real window, on the install screens.py's setup kind makes: a bare
+    // root with the fake RetroArch (Windows names: the recipe is Windows-only),
+    // its core and info file, and the stand-in games in <root>/downloads
+    run("automation: ci-smoke.txt sets up a system from the first-setup hand-over", [] {
+        const std::string base = makeRoot("automation-ci-smoke");
+        const std::string root = base + "/root";
+        const std::string retroArch = root + "/emulators/RetroArch";
+        writeFile(retroArch + "/retroarch.exe", "program");
+        writeFile(retroArch + "/cores/fceumm_libretro.dll", "fceumm");
+        writeFile(retroArch + "/info/fceumm_libretro.info",
+                  "systemname = \"Nintendo Entertainment System\"\nsupported_extensions = \"fds|nes|unf|unif\"\n");
+        for (const std::string& target : StarterFixtures::targets()) {
+            if (!target.empty() && target.back() == '/') writeFile(root + "/downloads/" + target + "1.png", target + "1.png");
+            else writeFile(root + "/downloads/" + target, target);
+        }
+
+        Configuration::absolutePath = root;
+        Configuration config;
+        Library::ScanOptions scan;
+        scan.root = root;
+        scan.metadata = false;
+        Library::Indexer indexer(scan);
+        Library::Editor editor(root);
+        ManagerModel model(config);
+        Manager::Services services{ config };
+        services.library = &indexer;
+        services.editor = &editor;
+        model.addProvider(std::make_unique<EmulatorProvider>(services));
+        model.addProvider(std::make_unique<Manager::SystemProvider>(services, false));
+        indexer.rebuild();
+        indexer.wait(20000);
+        model.refresh();
+
+        const std::string recipePath = (fs::path(RETROFE_FIXTURES_DIR) / ".." / "automation" / "ci-smoke.txt").lexically_normal().string();
+        Automation::Recipe recipe = Automation::load(recipePath, root);
+        check(recipe.errors.empty(), "it parses: " + errorsOf(recipe));
+        std::set<std::string> kinds;
+        std::function<void(const std::vector<Automation::Step>&)> collect = [&](const std::vector<Automation::Step>& steps) {
+            for (const Automation::Step& step : steps) {
+                kinds.insert(step.command);
+                collect(step.body);
+            }
+        };
+        collect(recipe.steps);
+        for (const std::string kind : { "open", "set", "action", "wait", "expect", "each", "if-not", "capture", "log", "section" }) {
+            check(kinds.count(kind) == 1, "it has a " + kind + " step");
+        }
+        Automation::ModelTarget target(model, &indexer);
+        Automation::Runner::Options options;
+        options.recipePath = recipePath;
+        options.root = root;
+        options.reportPath = Automation::reportPathFor(root, recipePath);
+        Automation::Runner runner(target, std::move(recipe), options);
+        auto until = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+        while (!runner.done() && std::chrono::steady_clock::now() < until) {
+            model.update(0.01f);
+            if (runner.advance(Clock::now()) == State::Waiting) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        if (!runner.done()) runner.stop();
+        const std::string report = readFile(root + "/automation/ci-smoke-report.txt");
+        check(runner.succeeded(), "it finished with nothing failed:\n" + report);
+        check(contains(report, "Log: Nintendo Entertainment System"), "each went through the systems");
+        check(contains(report, "capture suggested system:addExtensions -- OK (") && contains(report, ": \"fds,nes,unf,unif\""),
+              "the suggestion captured");
+        check(contains(readFile(root + "/collections/Nintendo Entertainment System/settings.conf"), "list.extensions = fds,nes,unf,unif,dat"),
+              "and used");
+        indexer.wait(20000);
+        auto library = indexer.index();
+        int nes = library ? library->findCollection("Nintendo Entertainment System") : -1;
+        checkEqual(std::to_string(nes >= 0 ? library->collections[static_cast<size_t>(nes)].gameCount : 0), "12", "its games");
+    });
+
     // --- The Starter recipe, headless -----------------------------------------------------------
 
     // Scripts/test-build/automation/starter.txt on an empty root, as on the PC:
@@ -817,8 +1085,9 @@ static Test::Suite automation("automation", [] {
     // RetroArch's info files as it ships them), a system per core's launcher,
     // and the Starter stand-ins (StarterFixtures.h) copied by Add games from
     // <root>/../fixtures/starter. The downloads use the Windows x64 table, on
-    // whatever runs the tests, as the PC does.
-    run("automation: the Starter recipe sets up an empty root through Manage", [] {
+    // whatever runs the tests, as the PC does. Then the recipe runs again, as
+    // Continue RetroFE-Large.bat does: nothing fails, nothing is made twice.
+    run("automation: the Starter recipe sets up an empty root through Manage, and runs again", [] {
         OnPlatform windows(Downloads::Platform::WindowsX64);
         const std::string base = makeRoot("automation-starter");
         const std::string root = base + "/root";
@@ -883,29 +1152,33 @@ static Test::Suite automation("automation", [] {
         model.refresh();
 
         const std::string recipePath = (fs::path(RETROFE_FIXTURES_DIR) / ".." / "automation" / "starter.txt").lexically_normal().string();
-        Automation::Recipe recipe = Automation::load(recipePath, root);
-        check(recipe.errors.empty() && recipe.stepCount > 40, "the shipped recipe parses: " + errorsOf(recipe));
         Automation::ModelTarget target(model, &indexer);
-        Automation::Runner::Options options;
-        options.recipePath = recipePath;
-        options.root = root;
-        options.reportPath = base + "/starter-report.txt";
-        Automation::Runner runner(target, std::move(recipe), options);
-
-        // As ManagerUI will: update the model and advance, once a frame
-        auto until = std::chrono::steady_clock::now() + std::chrono::seconds(120);
-        while (!runner.done() && std::chrono::steady_clock::now() < until) {
-            model.update(0.01f);
-            if (runner.advance(Clock::now()) == State::Waiting) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-        if (!runner.done()) runner.stop();
-        const std::string report = readFile(options.reportPath);
-        check(runner.succeeded(), "the recipe finished with nothing failed:\n" + report);
-        check(lastLine(report).rfind("Finished: ", 0) == 0 && contains(lastLine(report), " steps, 0 failed"), "its report says so: " + lastLine(report));
-        for (const std::string section : { "RetroArch", "Cores", "Systems", "NES games", "Genesis games", "MAME games", "Done" }) {
-            check(contains(report, "Section " + section + ": ") && contains(report, "Section: " + section), "the report sums up " + section);
-        }
-        checkEqual(model.screen().form, "manage", "back on the hub");
+        auto runStarter = [&](const std::string& reportPath) {
+            Automation::Recipe recipe = Automation::load(recipePath, root);
+            check(recipe.errors.empty() && recipe.stepCount > 40, "the shipped recipe parses: " + errorsOf(recipe));
+            Automation::Runner::Options options;
+            options.recipePath = recipePath;
+            options.root = root;
+            options.reportPath = reportPath;
+            Automation::Runner runner(target, std::move(recipe), options);
+            // As ManagerUI does: update the model and advance, once a frame
+            auto until = std::chrono::steady_clock::now() + std::chrono::seconds(120);
+            while (!runner.done() && std::chrono::steady_clock::now() < until) {
+                model.update(0.01f);
+                if (runner.advance(Clock::now()) == State::Waiting) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            if (!runner.done()) runner.stop();
+            const std::string report = readFile(reportPath);
+            check(runner.succeeded(), "the recipe finished with nothing failed:\n" + report);
+            check(lastLine(report).rfind("Finished: ", 0) == 0 && contains(lastLine(report), " steps, 0 failed"), "its report says so: " + lastLine(report));
+            for (const std::string section : { "RetroArch", "Cores", "Systems", "NES games", "Genesis games", "MAME games", "Done" }) {
+                check(contains(report, "Section " + section + ": ") && contains(report, "Section: " + section), "the report sums up " + section);
+            }
+            checkEqual(model.screen().form, "manage", "back on the hub");
+            return report;
+        };
+        const std::string first = runStarter(base + "/starter-report.txt");
+        check(contains(first, "action download.install -- OK") && contains(first, "action system.create -- OK"), "the first run installs and adds");
 
         std::set<std::string> launchers;
         std::error_code ec;
@@ -927,5 +1200,43 @@ static Test::Suite automation("automation", [] {
               "NES: dat added, and its core's launcher: " + nes);
         check(fs::exists(root + "/collections/Nintendo Entertainment System/roms/Little Lancelot (NES Rom Hack).dat"), "so Little Lancelot was copied");
         check(fs::exists(root + "/collections/Nintendo Entertainment System/medium_artwork/logo/Addams Family, The (USA).png"), "with artwork");
+
+        std::set<std::string> collections;
+        for (const auto& folder : fs::directory_iterator(root + "/collections", ec)) collections.insert(folder.path().filename().string());
+
+        // Again on what it set up: everything there is skipped, and the games are all there already
+        const std::string second = runStarter(base + "/starter-again-report.txt");
+        check(!contains(second, "action download.install") && !contains(second, "action system.create"),
+              "nothing installed or added again:\n" + second);
+        check(contains(second, "if-not download:isInstalled yes -- OK") && contains(second, "no: download:isInstalled is \"yes\""),
+              "RetroArch and the cores were seen installed");
+        check(contains(second, "if-not system:addNameTaken yes -- OK") && contains(second, "no: system:addNameTaken is \"yes\""),
+              "the systems were seen there");
+        check(contains(second, "action system.copyGames -- OK") && contains(second, "expect system:importComplete yes -- OK"),
+              "Add games ran, and every game was there");
+        std::set<std::string> again;
+        for (const auto& file : fs::directory_iterator(root + "/launchers.windows", ec)) again.insert(file.path().filename().string());
+        check(again == launchers, "the same three launchers");
+        std::vector<std::string> menuAgain = lines(readFile(root + "/collections/Main/menu.txt"));
+        indexer.wait(20000);
+        library = indexer.index();
+        for (const auto& [system, games] : systems) {
+            checkEqual(std::to_string(std::count(menuAgain.begin(), menuAgain.end(), system)), "1", system + " is in the top menu once");
+            int c = library ? library->findCollection(system) : -1;
+            size_t count = c >= 0 ? library->collections[static_cast<size_t>(c)].gameCount : 0;
+            checkEqual(std::to_string(count), std::to_string(games), system + ": the same games");
+        }
+        std::set<std::string> collectionsAgain;
+        for (const auto& folder : fs::directory_iterator(root + "/collections", ec)) collectionsAgain.insert(folder.path().filename().string());
+        check(collectionsAgain == collections, "no collection added: " + joined(std::vector<std::string>(collectionsAgain.begin(), collectionsAgain.end())));
+
+        // The bindings the second run went by
+        check(target.open("system-add", {}).empty(), "Add a system");
+        target.set("system:addName", "Sega Genesis");
+        checkEqual(target.get("system:addNameTaken"), "yes", "a system's name is taken");
+        target.set("system:addName", "Sega Saturn");
+        checkEqual(target.get("system:addNameTaken"), "no", "another isn't");
+        check(target.open("system-add-games", { { "id", "Sega Genesis" } }).empty(), "Add games");
+        checkEqual(target.get("system:importComplete"), "", "nothing copied on this screen yet");
     });
 });

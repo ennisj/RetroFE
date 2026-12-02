@@ -28,6 +28,7 @@
 #include "Navigator.h"
 #include "Controls/InputCapture.h"
 #include "Controls/app/CaptureEvents.h"
+#include "../Automation/Session.h"
 #include "../Forms/Form.h"
 #include "../Library/Edits.h"
 #include "../Library/Indexer.h"
@@ -163,6 +164,18 @@ public:
     // Waiting for "press it now" (Forms::Model::Result::capture)
     bool isCapturing() const { return capture_.active(); }
 
+    // retrofe --automate (Automation/Session.h): the recipes run in Manage, in
+    // this window, once RetroFE has started. The session is static: it
+    // outlives RetroFE's reloads, which wait for it (ReloadHold::automation).
+    static void automate(Automation::Session::Options options);
+    // Recipes wait to run or are running: RetroFE opens Manage at its start
+    static bool automating() { return automation_ && !automation_->done(); }
+    // RetroFE is quitting: a run still going is stopped (its report says so).
+    // The exit code, Automation::ExitCode; 0 without --automate.
+    static int endAutomation();
+    // --automate-quit: true once, after the last recipe ended (Manage has closed)
+    bool takeQuitRequest();
+
 private:
     // Screens that draw themselves with ImGui (Manager::ImGuiScreen), by form id
     bool showImGuiScreen(const Navigator::Frame& frame);
@@ -272,6 +285,21 @@ private:
     void finishLaunchReturn(const LaunchRequest& request, const std::string& problem);
     void cancelLaunchReturn();
     inline static Manager::AfterReload afterReload_;   // likewise: where to go once it's back
+
+    // Automation: the steps act on this window through an Automation::Target
+    // (ManagerUI.cpp), one static object pointing at the ManagerUI of the moment
+    class AutomationTarget;
+    static AutomationTarget& automationTarget();
+    inline static std::unique_ptr<Automation::Session> automation_;
+    bool askingToStop_ = false;    // Escape or Back asked "Stop the automation?"
+    bool quitRequested_ = false;   // --automate-quit, once the recipes are over
+    void updateAutomation();
+    void finishAutomation();
+    // While recipes run every input but Escape (or Back) is ignored; false
+    // for what RetroFE's input should still see (releases, pads)
+    bool automationInput(const SDL_Event& e);
+    void automationBack();         // asks first, then stops the run
+    void drawAutomationLine();     // the progress line over the screen
 
     std::string status_;
     Forms::StatusKind statusKind_ = Forms::StatusKind::Success;

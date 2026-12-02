@@ -1,0 +1,60 @@
+# CI only: .github/workflows/build.yml runs this in the real retrofe.exe on
+# the Windows runner (retrofe --automate ci-smoke.txt --automate-quit) in a
+# bare install with the first-setup hand-over's fake RetroArch, its cores and
+# info files, and the stand-in games in <root>\downloads (screens.py install
+# --kind setup). Nothing is downloaded. It goes through every kind of step:
+# open, set, action, wait, expect, capture, if, each, log, and the report.
+# RetroFE/Tests/AutomationTests.cpp runs it headless on every build too.
+
+on-error stop
+
+# Launchers > Add a launcher: RetroArch with its fceumm core
+section Launcher
+open emulator-new
+set emulator:newName RetroArch NES
+set emulator:newExecutable ${ROOT}/emulators/RetroArch/retroarch.exe
+set emulator:newPreset retroarch
+expect emulator:needsCore yes
+set emulator:newCore ${ROOT}/emulators/RetroArch/cores/fceumm_libretro.dll
+action emulator.create
+wait
+expect info:hasLaunchers yes
+
+# Systems > Add a system, unless it's there: the extensions the core's info
+# file suggests, and dat for Little Lancelot
+section System
+open system-add
+set system:addName Nintendo Entertainment System
+if-not system:addNameTaken yes
+  set system:addLauncher RetroArch NES
+  expect system:addExtensions fds,nes,unf,unif
+  capture suggested system:addExtensions
+  set system:addExtensions ${suggested},dat
+  expect system:addExtensions fds,nes,unf,unif,dat
+  expect system:addMenu Main
+  action system.create
+  wait
+end
+
+# Add games from the stand-ins, with the subfolder and the artwork
+section Games
+open system-add-games "id=Nintendo Entertainment System"
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importFrom ${ROOT}/downloads/Nintendo Entertainment System/roms
+wait
+expect system:importMessage 12 games found
+action system.copyGames
+wait
+expect system:importComplete yes
+
+# Each system the Systems list shows, on its own screen
+section Check
+open systems
+each system:search
+  log ${row.label}
+  open system "id=${row.id}"
+  expect system:gameCount 12 games
+end
+open manage
+expect system:hasSystems yes

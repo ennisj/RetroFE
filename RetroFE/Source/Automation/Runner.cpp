@@ -276,30 +276,32 @@ void Runner::stop()
 
 std::string Runner::expandRowOf(const std::string& text) const
 {
+    // One pass, so a value that itself holds ${...} is left as it is. The
+    // parser let through only ${row.*} inside each and names captured earlier
+    // in the file; one whose capture hasn't run (it was in an if that didn't
+    // hold) is empty.
     std::string result;
     for (size_t at = 0; at < text.size();) {
         size_t end = text.compare(at, 2, "${") == 0 ? text.find('}', at + 2) : std::string::npos;
-        if (end != std::string::npos) {
-            const std::string name = text.substr(at + 2, end - at - 2);
-            auto found = captures_.find(name);
-            if (found != captures_.end()) {
-                result += found->second;
-                at = end + 1;
-                continue;
-            }
-            if (name == "row.id" || name == "row.label") {
-                for (auto frame = frames_.rbegin(); frame != frames_.rend(); ++frame) {
-                    if (frame->loop) {
-                        const Forms::Row& row = frame->rows[frame->row];
-                        result += name == "row.id" ? row.id : row.label;
-                        break;
-                    }
+        if (end == std::string::npos) {
+            result += text[at++];
+            continue;
+        }
+        const std::string name = text.substr(at + 2, end - at - 2);
+        if (name == "row.id" || name == "row.label") {
+            for (auto frame = frames_.rbegin(); frame != frames_.rend(); ++frame) {
+                if (frame->loop) {
+                    const Forms::Row& row = frame->rows[frame->row];
+                    result += name == "row.id" ? row.id : row.label;
+                    break;
                 }
-                at = end + 1;
-                continue;
             }
         }
-        result += text[at++];
+        else {
+            auto found = captures_.find(name);
+            if (found != captures_.end()) result += found->second;
+        }
+        at = end + 1;
     }
     return result;
 }
@@ -334,7 +336,9 @@ void Runner::begin(const Step& step, Clock::time_point now)
         target_.set(value(0), value(1));
     }
     else if (command == "capture") {
-        captures_[value(0)] = target_.get(value(1));
+        std::string captured = target_.get(value(1));
+        note = inQuotes(captured);
+        captures_[value(0)] = std::move(captured);
     }
     else if (command == "action") {
         error = target_.actionProblem(value(0));
@@ -432,6 +436,7 @@ void Runner::complete(const std::string& error, const std::string& note, Clock::
     if (!error.empty()) {
         failures_++;
         sectionFailures_++;
+        lastError_ = "line " + std::to_string(step.line) + ": " + error;
     }
     // log and section wrote their own lines
     if (step.command != "log" && step.command != "section") {
