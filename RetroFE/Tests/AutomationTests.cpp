@@ -525,7 +525,7 @@ static Test::Suite automation("automation", [] {
         checkEqual(target.get("f:ran"), "yes", "the next section runs");
         check(std::count(target.calls.begin(), target.calls.end(), "action download.install") == 0, "an action with a problem isn't run");
         std::string report = readFile(folder + "/report.txt");
-        for (const std::string& part : {
+        for (const std::string part : {
                  "Line 3: action download.install -- FAILED (0.0 s): Install RetroArch first.",
                  "Line 6: action download.update -- FAILED (0.0 s): There isn't enough space.",
                  "Line 8: action download.remove -- FAILED (0.0 s): It didn't run, and Manage gave no reason",
@@ -602,7 +602,7 @@ static Test::Suite automation("automation", [] {
         checkEqual(target.get("inside"), "", "no rows: the body is skipped");
         checkEqual(target.get("after"), "yes", "and the recipe goes on");
         std::string report = readFile(folder + "/report.txt");
-        for (const std::string& part : { "Line 1: each system:search -- OK (0.0 s): 3 rows", "Log: skipping NES", "Log: skipping MAME",
+        for (const std::string part : { "Line 1: each system:search -- OK (0.0 s): 3 rows", "Log: skipping NES", "Log: skipping MAME",
                                          "Line 3: if param:id md -- OK (0.0 s): no: param:id is \"nes\"",
                                          "Line 3: if param:id md -- OK (0.0 s): yes", "Line 9: if-not param:id md -- OK (0.0 s): yes",
                                          "Line 6: set game:sonic Sonic -- OK", "Line 16: each nothing -- OK (0.0 s): 0 rows" }) {
@@ -687,7 +687,7 @@ static Test::Suite automation("automation", [] {
         check(runner->advance(now) == State::Finished && runner->failures() == 3, "600 s: failed, and that was the last step");
 
         std::string report = readFile(folder + "/report.txt");
-        for (const std::string& part : { "Line 1: wait -- OK (3.0 s)", "Line 3: wait 5 -- FAILED (5.0 s): Still busy after 5.0 s",
+        for (const std::string part : { "Line 1: wait -- OK (3.0 s)", "Line 3: wait 5 -- FAILED (5.0 s): Still busy after 5.0 s",
                                          "Line 5: wait-for k done -- OK (1.0 s)",
                                          "Line 6: wait-for k never -- FAILED (2.0 s): k is still \"done\" after 2.0 s",
                                          "Line 7: pause 3 -- OK (3.0 s)", "Line 8: wait -- FAILED (600.0 s): Still busy after 600.0 s" }) {
@@ -884,7 +884,7 @@ static Test::Suite automation("automation", [] {
         const std::string report = readFile(options.reportPath);
         check(runner.succeeded(), "the recipe finished with nothing failed:\n" + report);
         check(lastLine(report).rfind("Finished: ", 0) == 0 && contains(lastLine(report), " steps, 0 failed"), "its report says so: " + lastLine(report));
-        for (const std::string& section : { "RetroArch", "Cores", "Systems", "NES games", "Genesis games", "MAME games", "Done" }) {
+        for (const std::string section : { "RetroArch", "Cores", "Systems", "NES games", "Genesis games", "MAME games", "Done" }) {
             check(contains(report, "Section " + section + ": ") && contains(report, "Section: " + section), "the report sums up " + section);
         }
         checkEqual(model.screen().form, "manage", "back on the hub");

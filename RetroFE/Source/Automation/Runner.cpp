@@ -48,7 +48,7 @@ namespace
         return text.str();
     }
 
-    std::string quoted(const std::string& text)
+    std::string inQuotes(const std::string& text)
     {
         return "\"" + text + "\"";
     }
@@ -331,10 +331,10 @@ void Runner::begin(const Step& step, Clock::time_point now)
     else if (command == "expect" || command == "expect-contains") {
         std::string actual = target_.get(value(0));
         if (command == "expect" && actual != value(1)) {
-            error = value(0) + " is " + quoted(actual) + ", not " + quoted(value(1));
+            error = value(0) + " is " + inQuotes(actual) + ", not " + inQuotes(value(1));
         }
         else if (command == "expect-contains" && actual.find(value(1)) == std::string::npos) {
-            error = value(0) + " is " + quoted(actual) + ", without " + quoted(value(1));
+            error = value(0) + " is " + inQuotes(actual) + ", without " + inQuotes(value(1));
         }
     }
     else if (command == "timeout") {
@@ -367,7 +367,7 @@ void Runner::begin(const Step& step, Clock::time_point now)
     else if (command == "if" || command == "if-not") {
         std::string actual = target_.get(value(0));
         entering_ = (actual == value(1)) == (command == "if");
-        note = entering_ ? "yes" : "no: " + value(0) + " is " + quoted(actual);
+        note = entering_ ? "yes" : "no: " + value(0) + " is " + inQuotes(actual);
     }
     complete(error, note, now);
 }
@@ -394,7 +394,7 @@ bool Runner::checkWait(Clock::time_point now)
     }
     if (elapsed >= limit_) {
         complete(command == "wait" ? "Still busy after " + describe(limit_)
-                                   : value(0) + " is still " + quoted(actual) + " after " + describe(limit_),
+                                   : value(0) + " is still " + inQuotes(actual) + " after " + describe(limit_),
                  "", now);
         return true;
     }
