@@ -18,6 +18,7 @@
 #include <SDL2/SDL_gamecontroller.h>
 #include <SDL2/SDL_joystick.h>
 #include "JoystickSlots.h"
+#include "NavPresses.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -110,6 +111,8 @@ public:
     void clearJoysticks();
     void reconfigure();
     void updateKeystate();
+    // Presses of up, down, left and right not yet acted on (NavPresses.h)
+    NavPresses& navPresses() { return navPresses_; }
 
 private:
     bool MapKey(const std::string& keyDescription, KeyCode_E key);
@@ -130,4 +133,5 @@ private:
     std::vector<std::pair<InputHandler *, KeyCode_E> > keyHandlers_;
     bool lastKeyState_[KeyCodeMax]; 
     bool currentKeyState_[KeyCodeMax]; 
+    NavPresses navPresses_;
 };

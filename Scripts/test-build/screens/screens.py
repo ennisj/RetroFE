@@ -67,6 +67,50 @@ def key_lparam(virtual_key, scan_code, released=False):
     return 1 | (scan_code & 255) << 16 | (virtual_key in EXTENDED) << 24 | (3 << 30 if released else 0)
 
 
+# Commands that change the install before RetroFE starts; they come first in a script
+PREPARE = ('prepare-remove', 'prepare-attrs')
+
+
+def quoted_path(text):
+    """A path, quoted if it holds spaces, and the rest of the line."""
+    match = re.fullmatch(r'(?:"([^"]+)"|(\S+))(?:\s+(.*))?', text)
+    if not match:
+        raise ValueError('expected a path')
+    return match.group(1) or match.group(2), match.group(3) or ''
+
+
+def set_attributes(text, element, values):
+    """Set attributes on the first <element ...> start tag of an XML text."""
+    match = re.search(r'<' + re.escape(element) + r'(?=[\s/>])[^>]*>', text)
+    if not match:
+        raise ValueError('no <' + element + '> in the file')
+    tag = match.group(0)
+    for name, value in values:
+        attribute = re.compile(r'(\s' + re.escape(name) + r'\s*=\s*)(["\'])[^"\']*\2')
+        if attribute.search(tag):
+            tag = attribute.sub(lambda m: m.group(1) + '"' + value + '"', tag, count=1)
+        else:
+            end = len(tag) - (2 if tag.endswith('/>') else 1)
+            tag = tag[:end].rstrip() + ' ' + name + '="' + value + '"' + tag[end:]
+    return text[:match.start()] + tag + text[match.end():]
+
+
+def prepare(root, step):
+    """Carry out a prepare-* command on the install; returns what it did."""
+    operation, arguments = step['op'], step['args']
+    if operation == 'prepare-remove':
+        removed = sorted(path for path in Path(root).glob(arguments[0]) if path.is_file())
+        for path in removed:
+            path.unlink()
+        return f'removed {len(removed)} file(s)'
+    path = Path(root) / arguments[0]
+    data = path.read_bytes()
+    encoding = 'utf-8-sig' if data.startswith(b'\xef\xbb\xbf') else 'utf-8'
+    text = set_attributes(data.decode(encoding), arguments[1], arguments[2])
+    path.write_bytes(text.encode(encoding))
+    return 'set ' + ' '.join(f'{name}="{value}"' for name, value in arguments[2])
+
+
 def parse_script(text):
     """Validate and parse all script commands."""
     steps = []
@@ -81,7 +125,26 @@ def parse_script(text):
         remainder = parts[1] if len(parts) > 1 else ''
         try:
             args = []
-            if command == 'wait':
+            if command in PREPARE and any(step['op'] not in PREPARE for step in steps):
+                raise ValueError(command + ' must come before the other commands')
+            if command == 'prepare-remove':
+                path, rest = quoted_path(remainder)
+                if rest or not make_test_install.valid_path(path.replace('*', 'x')):
+                    raise ValueError('expected one relative path or pattern')
+                args = [path]
+            elif command == 'prepare-attrs':
+                path, rest = quoted_path(remainder)
+                fields = rest.split()
+                if not make_test_install.valid_path(path) or len(fields) < 2 or not re.fullmatch(r'[A-Za-z][\w.-]*', fields[0]):
+                    raise ValueError('expected PATH ELEMENT NAME=VALUE...')
+                values = []
+                for field in fields[1:]:
+                    match = re.fullmatch(r'([A-Za-z][\w.-]*)=([^"\'<>&\s]*)', field)
+                    if not match:
+                        raise ValueError('expected NAME=VALUE, not ' + field)
+                    values.append((match.group(1), match.group(2)))
+                args = [path, fields[0], values]
+            elif command == 'wait':
                 args = [float(remainder)]
                 if not math.isfinite(args[0]) or args[0] < 0:
                     raise ValueError('invalid duration')
@@ -421,6 +484,13 @@ def run(install_dir, script, out, width=960, height=540, timeout=120):
             raise
         if timeout <= 0 or width <= 0 or height <= 0:
             raise ValueError('width, height and timeout must be positive')
+        # The prepare-* commands change the install before RetroFE starts
+        for step in [step for step in steps if step['op'] in PREPARE]:
+            current = dict(line=step['line'], command=step['command'], ok=False, seconds=0, message='', shot=None)
+            result['steps'].append(current)
+            current['message'] = prepare(root, step)
+            current['ok'] = True
+        steps = [step for step in steps if step['op'] not in PREPARE]
         win = Windows()
         env = os.environ.copy()
         # Avoid stealing focus from the CI desktop when the SDL window appears.
@@ -474,8 +544,9 @@ def run(install_dir, script, out, width=960, height=540, timeout=120):
                         pause(hold)
                         win.post(window_handle, WM_KEYUP, virtual_key, key_lparam(virtual_key, scan_code, True))
                         if index + 1 < count:
-                            # A press while a list is still scrolling to the last one is
-                            # dropped (seen on CI: 0.15 s apart, two Rights moved once)
+                            # Before round 48 a press while a list was still scrolling to the
+                            # last one was dropped (CI: 0.15 s apart, two Rights moved once);
+                            # the gap keeps the older scripts' timing
                             pause(0.5)
                 elif operation == 'click':
                     client_width, client_height = win.client_size(window_handle)

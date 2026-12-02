@@ -285,6 +285,7 @@ void UserInput::resetStates()
         currentKeyState_[keyHandlers_[i].second] = false;
         lastKeyState_[keyHandlers_[i].second] = false;
     }
+    navPresses_.reset();
 }
 
 
@@ -374,7 +375,17 @@ bool UserInput::update( SDL_Event &e )
     for ( unsigned int i = 0; i < keyHandlers_.size( ); ++i ) {
         InputHandler *h = keyHandlers_[i].first;
         if ( h ) {
-            if ( h->update( e ) ) updated_ = true;
+            if ( h->update( e ) ) {
+                updated_ = true;
+                // The arrows' presses, from this event (not from updateKeystate's polling)
+                static const std::map<KeyCode_E, NavPresses::Key> arrows = {
+                    { KeyCodeUp, NavPresses::Up }, { KeyCodeDown, NavPresses::Down },
+                    { KeyCodeLeft, NavPresses::Left }, { KeyCodeRight, NavPresses::Right },
+                };
+                if ( auto arrow = arrows.find( keyHandlers_[i].second ); arrow != arrows.end( ) ) {
+                    navPresses_.input( i, arrow->second, h->pressed( ), e.type == SDL_KEYDOWN && e.key.repeat != 0 );
+                }
+            }
             currentKeyState_[keyHandlers_[i].second] |= h->pressed( );
         }
     }
