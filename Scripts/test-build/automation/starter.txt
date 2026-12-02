@@ -1,0 +1,80 @@
+# Install RetroArch and its cores through Manage.
+on-error stop
+section RetroArch
+open download-emulators
+wait
+open download-emulator id=emulator-retroarch
+action download.install
+wait
+expect download:isInstalled yes
+section NES core
+open download-cores
+wait
+open download-core core=fceumm
+action download.install
+wait
+expect download:isInstalled yes
+expect download:launcher RetroArch FCEUmm
+section Genesis core
+open download-core core=genesis_plus_gx
+action download.install
+wait
+expect download:isInstalled yes
+expect download:launcher RetroArch Genesis Plus GX
+section MAME core
+open download-core core=mame2003_plus
+action download.install
+wait
+expect download:isInstalled yes
+expect download:launcher RetroArch MAME 2003-Plus
+
+# Create systems, retaining the suggested extensions and adding NES .dat.
+section NES system
+open system-add
+set system:addLauncher RetroArch FCEUmm
+set system:addName Nintendo Entertainment System
+set system:addExtensions fds,nes,unf,unif,dat
+action system.create
+section Genesis system
+open system-add
+set system:addLauncher RetroArch Genesis Plus GX
+set system:addName Sega Genesis
+action system.create
+section MAME system
+open system-add
+set system:addLauncher RetroArch MAME 2003-Plus
+set system:addName MAME
+action system.create
+
+# Search each staged folder, then copy its games and artwork.
+section NES games
+open system-add-games id="Nintendo Entertainment System"
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importFrom ${ROOT}/../fixtures/starter/Nintendo Entertainment System/roms
+wait
+expect system:importMessage 12 games found
+action system.copyGames
+wait
+expect-contains system:importMessage Copied 12 games
+section Genesis games
+open system-add-games id="Sega Genesis"
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importFrom ${ROOT}/../fixtures/starter/Sega Genesis/roms
+wait
+expect system:importMessage 10 games found
+action system.copyGames
+wait
+expect-contains system:importMessage Copied 10 games
+section MAME games
+open system-add-games id=MAME
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importFrom ${ROOT}/../fixtures/starter/MAME/roms
+wait
+expect system:importMessage 10 games found
+action system.copyGames
+wait
+expect-contains system:importMessage Copied 10 games
+open manage

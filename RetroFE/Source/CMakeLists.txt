@@ -492,6 +492,8 @@ set(RETROFE_SOURCES
 	"${SQLITE3_ROOT}/sqlite3.c"
 )
 
+list(APPEND RETROFE_SOURCES "${RETROFE_DIR}/Source/Automation/Recipe.cpp" "${RETROFE_DIR}/Source/Automation/Runner.cpp")
+
 # Emulator downloads (Source/Downloads): no SDL, so retrofe_tests builds them too
 set(RETROFE_DOWNLOADS_SOURCES
 	"${RETROFE_DIR}/Source/Downloads/Archive.cpp"
@@ -609,6 +611,8 @@ if(RETROFE_BUILD_TESTS)
 	endforeach()
 	set(RETROFE_TEST_ALL_SOURCES
 		${RETROFE_TEST_SOURCES}
+		"${RETROFE_DIR}/Source/Automation/Recipe.cpp"
+		"${RETROFE_DIR}/Source/Automation/Runner.cpp"
 		${RETROFE_DOWNLOADS_SOURCES}
 		"${RETROFE_DIR}/Source/Builtin/Builtin.cpp"
 		"${RETROFE_DIR}/Source/Database/Configuration.cpp"
