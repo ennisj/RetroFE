@@ -177,6 +177,8 @@ private:
     std::vector<std::string>::iterator collectionCycleIt_;
 
     RETROFE_STATE   processUserInput( Page *page );
+    // One step of the menu or playlist for the arrow processUserInput chose
+    void            scrollStep( bool forward, bool playlist );
     void            update( float dt, bool scrollActive );
     CollectionInfo *getCollection( const std::string& collectionName, bool allowMissing = false );
     CollectionInfo *getHomeCollection( );
@@ -202,6 +204,8 @@ private:
     float              currentTime_;
     float              lastLaunchReturnTime_;
     float              keyLastTime_;
+    NavPresses::Key    navKey_{ NavPresses::Up };   // the arrow the last scroll request came from
+    bool               navFromPress_{ false };      // ... a press waiting (UserInput::navPresses), not a key held
     float              keyDelayTime_;
     Item              *nextPageItem_;
     FontCache          fontcache_;

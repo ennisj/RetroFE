@@ -961,6 +961,7 @@ bool RetroFE::run()
 				}
 
 				splashMode = false;
+				input_.navPresses().clear();   // arrows pressed on the splash page don't move the first menu
 				state = RETROFE_LOAD_ART;
 			}
 			break;
@@ -1006,43 +1007,16 @@ bool RetroFE::run()
 			state = RETROFE_PLAYLIST_REQUEST;
 			break;
 		case RETROFE_SCROLL_FORWARD:
-			if (currentPage_->isIdle())
-			{
-				currentPage_->setScrolling(Page::ScrollDirectionForward);
-				currentPage_->scroll(true, false);
-				currentPage_->updateScrollPeriod();
-				scrollTrace("scrolled FORWARD", currentPage_);
-			}
-			else scrollTrace("SCROLL_FORWARD dropped: page busy", currentPage_);
-			state = RETROFE_IDLE;
-			break;
 		case RETROFE_SCROLL_BACK:
-			if (currentPage_->isIdle())
-			{
-				currentPage_->setScrolling(Page::ScrollDirectionBack);
-				currentPage_->scroll(false, false);
-				currentPage_->updateScrollPeriod();
-				scrollTrace("scrolled BACK", currentPage_);
-			}
-			else scrollTrace("SCROLL_BACK dropped: page busy", currentPage_);
-			state = RETROFE_IDLE;
-			break;
 		case RETROFE_SCROLL_PLAYLIST_FORWARD:
-			if (currentPage_->isIdle())
-			{
-				currentPage_->setScrolling(Page::ScrollDirectionPlaylistForward);
-				currentPage_->scroll(true, true);
-				currentPage_->updateScrollPeriod();
-			}
-			state = RETROFE_IDLE;
-			break;
 		case RETROFE_SCROLL_PLAYLIST_BACK:
+			// Not idle yet: the press waits, and processUserInput asks again
 			if (currentPage_->isIdle())
 			{
-				currentPage_->setScrolling(Page::ScrollDirectionPlaylistBack);
-				currentPage_->scroll(false, true);
-				currentPage_->updateScrollPeriod();
+				scrollStep(state == RETROFE_SCROLL_FORWARD || state == RETROFE_SCROLL_PLAYLIST_FORWARD,
+					state == RETROFE_SCROLL_PLAYLIST_FORWARD || state == RETROFE_SCROLL_PLAYLIST_BACK);
 			}
+			else scrollTrace("scroll waits: page busy", currentPage_);
 			state = RETROFE_IDLE;
 			break;
 		case RETROFE_QUICKLIST_REQUEST:
@@ -2820,37 +2794,20 @@ RetroFE::RETROFE_STATE RetroFE::processUserInput(Page* page)
 		return RETROFE_QUIT;
 	}
 
-	// Handle next/previous game inputs
-	if (page->isHorizontalScroll())
+	// The arrows: in a horizontal menu left and right move the menu and up and
+	// down the playlist (the other way round in a vertical one). A press counts
+	// even if it began and ended while the menu was still moving, when RetroFE
+	// doesn't read input (round 48): the oldest press waiting goes first, and a
+	// key held down repeats (Nav::choose). scrollStep() takes the press once the
+	// menu moves for it; until then it waits (the highlight states ask too).
 	{
-		// playlist scroll
-		if (!kioskLock_ && input_.keystate(UserInput::KeyCodeDown)) {
-			if (page->isGamesScrolling()) {
-				return RETROFE_HIGHLIGHT_REQUEST;
-			}
-			attract_.reset();
-			if (infoExitOnScroll)
-			{
-				resetInfoToggle();
-			}
-			return RETROFE_SCROLL_PLAYLIST_FORWARD;
-		}
-		else if (!kioskLock_ && input_.keystate(UserInput::KeyCodeUp)) {
-			if (page->isGamesScrolling()) {
-				return RETROFE_HIGHLIGHT_REQUEST;
-			}
-			attract_.reset();
-			if (infoExitOnScroll)
-			{
-				resetInfoToggle();
-			}
-			return RETROFE_SCROLL_PLAYLIST_BACK;
-		}
-
-		// game scroll
-		if (input_.keystate(UserInput::KeyCodeRight))
+		const bool held[] = { input_.keystate(UserInput::KeyCodeUp), input_.keystate(UserInput::KeyCodeDown),
+			input_.keystate(UserInput::KeyCodeLeft), input_.keystate(UserInput::KeyCodeRight) };
+		Nav::Choice choice = Nav::choose(input_.navPresses(), held, page->isHorizontalScroll(), kioskLock_);
+		if (choice.move != Nav::Move::None)
 		{
-			if (page->isPlaylistScrolling())
+			// Finish the other kind of scroll first
+			if (Nav::playlist(choice.move) ? page->isGamesScrolling() : page->isPlaylistScrolling())
 			{
 				return RETROFE_HIGHLIGHT_REQUEST;
 			}
@@ -2859,78 +2816,17 @@ RetroFE::RETROFE_STATE RetroFE::processUserInput(Page* page)
 			{
 				resetInfoToggle();
 			}
-			scrollTrace("input: forward");
-			return RETROFE_SCROLL_FORWARD;
-		}
-		else if (input_.keystate(UserInput::KeyCodeLeft))
-		{
-			if (page->isPlaylistScrolling())
+			navKey_ = choice.key;
+			navFromPress_ = choice.press;
+			scrollTrace(std::string("input: ") + (choice.press ? "press " : "held ") + std::to_string(choice.key) +
+				" waiting=" + std::to_string(input_.navPresses().size()));
+			switch (choice.move)
 			{
-				return RETROFE_HIGHLIGHT_REQUEST;
+			case Nav::Move::Forward: return RETROFE_SCROLL_FORWARD;
+			case Nav::Move::Back: return RETROFE_SCROLL_BACK;
+			case Nav::Move::PlaylistForward: return RETROFE_SCROLL_PLAYLIST_FORWARD;
+			default: return RETROFE_SCROLL_PLAYLIST_BACK;
 			}
-			attract_.reset();
-			if (infoExitOnScroll)
-			{
-				resetInfoToggle();
-			}
-			scrollTrace("input: back");
-			return RETROFE_SCROLL_BACK;
-		}
-	}
-	else
-	{
-		// vertical
-		//
-		// playlist scroll
-		if (!kioskLock_ && input_.keystate(UserInput::KeyCodeRight)) {
-			if (page->isGamesScrolling()) {
-				return RETROFE_HIGHLIGHT_REQUEST;
-			}
-			attract_.reset();
-			if (infoExitOnScroll)
-			{
-				resetInfoToggle();
-			}
-			return RETROFE_SCROLL_PLAYLIST_FORWARD;
-		}
-		else if (!kioskLock_ && input_.keystate(UserInput::KeyCodeLeft)) {
-			if (page->isGamesScrolling()) {
-				return RETROFE_HIGHLIGHT_REQUEST;
-			}
-			attract_.reset();
-			if (infoExitOnScroll)
-			{
-				resetInfoToggle();
-			}
-			return RETROFE_SCROLL_PLAYLIST_BACK;
-		}
-
-		// game scroll
-		if (input_.keystate(UserInput::KeyCodeDown))
-		{
-			if (page->isPlaylistScrolling())
-			{
-				return RETROFE_HIGHLIGHT_REQUEST;
-			}
-			attract_.reset();
-			if (infoExitOnScroll)
-			{
-				resetInfoToggle();
-			}
-			return RETROFE_SCROLL_FORWARD;
-		}
-		else if (input_.keystate(UserInput::KeyCodeUp))
-		{
-			if (page->isPlaylistScrolling())
-			{
-				return RETROFE_HIGHLIGHT_REQUEST;
-			}
-			attract_.reset();
-			if (infoExitOnScroll)
-			{
-				resetInfoToggle();
-			}
-			return RETROFE_SCROLL_BACK;
 		}
 	}
 
@@ -3504,6 +3400,28 @@ RetroFE::RETROFE_STATE RetroFE::processUserInput(Page* page)
 	return state;
 }
 
+void RetroFE::scrollStep(bool forward, bool playlist)
+{
+	if (navFromPress_)
+	{
+		navFromPress_ = false;
+		input_.navPresses().pop(navKey_);
+		// A press still held starts at the menu's own scroll time, as upstream's
+		// first step of a press does, so that a tap longer than a quickened step
+		// doesn't repeat. Presses that queued up while it moved keep the pace.
+		const UserInput::KeyCode_E codes[] = { UserInput::KeyCodeUp, UserInput::KeyCodeDown, UserInput::KeyCodeLeft, UserInput::KeyCodeRight };
+		if (input_.keystate(codes[navKey_]))
+		{
+			currentPage_->resetScrollPeriod();
+		}
+	}
+	currentPage_->setScrolling(playlist ? (forward ? Page::ScrollDirectionPlaylistForward : Page::ScrollDirectionPlaylistBack)
+		: (forward ? Page::ScrollDirectionForward : Page::ScrollDirectionBack));
+	currentPage_->scroll(forward, playlist);
+	currentPage_->updateScrollPeriod();
+	scrollTrace(std::string("scrolled ") + (forward ? "forward" : "back") + (playlist ? " playlist" : ""), currentPage_);
+}
+
 // While a video collection's video plays (VideoPlayback): Select pauses, Left
 // and Right go to the previous or next video, Up and Down seek, the skip keys
 // jump a minute, Back returns to the list. Each acts once per press.
@@ -3540,6 +3458,7 @@ RetroFE::RETROFE_STATE RetroFE::processPlayerInput()
 		}
 		playerKeysHeld_[key] = down;
 	}
+	input_.navPresses().clear();   // the player acts on its own presses
 	if (command == -1)
 	{
 		player_.close();
