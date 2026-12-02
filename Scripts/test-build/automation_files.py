@@ -33,7 +33,8 @@ def batch(name, recipes=(), reset=True, confirm=False):
 def sync(drive, installs):
     files = {}
     for name in sorted(os.listdir(RECIPES)):
-        if name.endswith('.txt') or name == 'README.md':
+        # ci-*.txt recipes are for Windows CI's stand-in install, not the PC
+        if (name.endswith('.txt') and not name.startswith('ci-')) or name == 'README.md':
             with open(os.path.join(RECIPES, name), 'rb') as f: files[name] = f.read()
     large = ['starter.txt'] + sorted(n for n in files if n.startswith('large-') and n.endswith('.txt'))
     for name in installs:

@@ -10,14 +10,12 @@
 # games, so running this again finishes what is missing. A failure counts and
 # the recipe goes on with the next system.
 #
-# 64 systems, smallest roms folder first, 335.5 GB of roms in all.
+# 66 systems, smallest roms folder first, 335.7 GB of roms in all.
 #
-# Not added (6):
+# Not added (4):
 #   Bally Astrocade: no launcher RetroFE can install on Windows (OneSauce: lr-mess-astrocde)
 #   Emerson Arcadia 2001: no launcher RetroFE can install on Windows (OneSauce: lr-mess-arcadia)
-#   Nintendo Virtual Boy: no launcher RetroFE can install on Windows (OneSauce: lr-vb)
 #   OpenBOR: OpenBOR games run in their own engine, which Manage does not download
-#   Sharp X1: no launcher RetroFE can install on Windows (OneSauce: lr-xmil)
 #   WoW Action Max: no launcher RetroFE can install on Windows (OneSauce: hypseus)
 
 on-error continue
@@ -730,6 +728,34 @@ action system.copyGames
 wait 21600
 expect system:importComplete yes
 
+# Nintendo Virtual Boy: core mednafen_vb (OneSauce's lr-vb), 29 MB of roms
+section Nintendo Virtual Boy
+open download-core core=mednafen_vb
+if download:canInstall yes
+  action download.install
+  wait 900
+end
+expect download:isInstalled yes
+capture launcher download:launcher
+open system-add
+set system:addName Nintendo Virtual Boy
+if-not system:addNameTaken yes
+  set system:addLauncher ${launcher}
+  set system:addExtensions vb,vboy,bin
+  set system:addMenu Main
+  action system.create
+  wait
+end
+open system-add-games "id=Nintendo Virtual Boy"
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importMetadata yes
+set system:importFrom \\JOHN-DESKTOP\OneSauce\content\retrofe\collections\Nintendo Virtual Boy\roms
+wait 3600
+action system.copyGames
+wait 21600
+expect system:importComplete yes
+
 # Thomson TO8: core theodore (OneSauce's lr-theodore), 34 MB of roms
 section Thomson TO8
 open download-core core=theodore
@@ -977,6 +1003,34 @@ set system:importSubfolders yes
 set system:importArtwork yes
 set system:importMetadata yes
 set system:importFrom \\JOHN-DESKTOP\OneSauce\content\retrofe\collections\Sega Master System\roms
+wait 3600
+action system.copyGames
+wait 21600
+expect system:importComplete yes
+
+# Sharp X1: core x1 (OneSauce's lr-xmil), 91 MB of roms
+section Sharp X1
+open download-core core=x1
+if download:canInstall yes
+  action download.install
+  wait 900
+end
+expect download:isInstalled yes
+capture launcher download:launcher
+open system-add
+set system:addName Sharp X1
+if-not system:addNameTaken yes
+  set system:addLauncher ${launcher}
+  set system:addExtensions dx1,zip,2d,2hd,tfd,d88,88d,hdm,xdf,dup,cmd
+  set system:addMenu Main
+  action system.create
+  wait
+end
+open system-add-games "id=Sharp X1"
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importMetadata yes
+set system:importFrom \\JOHN-DESKTOP\OneSauce\content\retrofe\collections\Sharp X1\roms
 wait 3600
 action system.copyGames
 wait 21600

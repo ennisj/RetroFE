@@ -307,7 +307,7 @@ class TestBuild(Fixture, unittest.TestCase):
         (self.drive / 'automation/keep.dat').write_text('keep')
         recipes = self.root / 'recipes'
         recipes.mkdir()
-        for name in ('starter.txt', 'large-b.txt', 'large-a.txt', 'README.md'):
+        for name in ('starter.txt', 'large-b.txt', 'large-a.txt', 'ci-smoke.txt', 'README.md'):
             (recipes / name).write_text(name)
         with patch.object(automation_files, 'RECIPES', str(recipes)), patch.object(sys, 'argv', ['deploy', '--path', str(self.drive)]):
             self.assertEqual(deploy.main(), 0)
@@ -315,6 +315,8 @@ class TestBuild(Fixture, unittest.TestCase):
         self.assertTrue((self.drive / 'base/retrofe/SDL2.dll').exists())
         self.assertFalse((self.drive / 'automation/stale.txt').exists())
         self.assertTrue((self.drive / 'automation/keep.dat').exists())
+        self.assertTrue((self.drive / 'automation/large-a.txt').exists())
+        self.assertFalse((self.drive / 'automation/ci-smoke.txt').exists())
         bat = (self.drive / 'automation/Set up RetroFE-Large.bat').read_bytes()
         self.assertNotIn(b'\n', bat.replace(b'\r\n', b''))
         self.assertIn(b'choice /M', bat)

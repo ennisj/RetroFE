@@ -31,6 +31,8 @@ CORE_RENAMES = {
     'km_potator': 'potator',
     'fake08': 'retro8',
     'uae4arm': 'puae2021',
+    'vb': 'mednafen_vb',
+    'xmil': 'x1',
 }
 # Launchers that aren't lr-: a download Manage offers (its package id and the
 # launcher its install makes, Downloads/Emulators.cpp), or a core standing in
