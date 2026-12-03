@@ -1435,6 +1435,14 @@ std::string SystemProvider::get(const std::string& key, const Screen& screen)
         return count(state.found, "game found", "games found");
     }
     if (key == "importMessage") return import_.status().message;
+    if (key == "importComplete") {
+        // After Copy games: every game found is in the system now, copied or
+        // there already ("No new games" included), none skipped or stopped
+        auto state = import_.status();
+        if (!importCopied_ || state.running) return "";
+        return yesNo(state.copied + state.already == state.found && state.conflicts == 0 && state.missing == 0
+                     && state.message.rfind("Stopped", 0) != 0);
+    }
     if (key == "importInto") return importRequest(screen).destinationLabel;
     if (key == "importLayout") return importRequest(screen).hierarchy
         ? "Subfolders are kept. Leaving this screen stops copying and keeps finished files."
@@ -1589,6 +1597,14 @@ std::string SystemProvider::get(const std::string& key, const Screen& screen)
     }
     if (!videos_ && key.compare(0, 3, "add") == 0) syncAddLaunchers();
     if (key == "addHasLaunchers") return yesNo(!addLauncherIds_.empty());
+    if (key == "addNameTaken") {
+        // Add would refuse the name for being taken (addProblem)
+        IndexPtr idx = index();
+        std::string name = Utils::trimEnds(get("addName", screen));
+        std::error_code ec;
+        return yesNo(!name.empty() && ((idx && idx->findCollection(name) >= 0)
+                                       || fs::exists(Utils::combinePath(root(), "collections", name), ec)));
+    }
     if (key == "addLauncher") {
         auto found = add_.find(key);
         if (found != add_.end()) return found->second;

@@ -1,0 +1,146 @@
+# The Starter test install, set up through Manage the way a person would
+# (Scripts/test-build/README.md, "Starter checklist"), except that RetroArch
+# and its cores are downloaded by Manage instead of installed by hand.
+#
+# Start from an empty root with the Starter fixtures beside the installs:
+# ${ROOT}/../fixtures/starter/<system>/roms (on the PC, the share's
+# \\JOHN-DESKTOP\retrofe\fixtures\starter; make_test_install.py stages them).
+# RetroFE/Tests/AutomationTests.cpp runs this file headless on every build.
+#
+# Each part is a section, so the report sums them up. Any failure stops the
+# recipe: later parts need what the earlier ones made.
+#
+# Safe to run again on an install it set up (Continue RetroFE-Large.bat runs
+# it before the Large recipes): RetroArch, a core or a system that's there
+# already is left as it is, and a second Add games copies nothing new, which
+# counts as done (system:importComplete).
+
+on-error stop
+
+section RetroArch
+# Opening the list checks GitHub for releases, which Install needs. A
+# download may take a while on the PC: those waits allow 15 minutes.
+open download-emulators
+wait
+open download-emulator id=emulator-retroarch
+if-not download:isInstalled yes
+  action download.install
+  wait 900
+end
+expect download:isInstalled yes
+
+# Each core makes its own launcher, "RetroArch " and the core's name from
+# RetroArch's info file (Downloads::coreLauncherName). Opening the cores list
+# reads libretro's list of cores, which the core screens need.
+section Cores
+open download-cores
+wait
+open download-core core=fceumm
+if-not download:isInstalled yes
+  action download.install
+  wait 900
+  expect-contains download:message with the launcher RetroArch FCEUmm.
+end
+expect download:isInstalled yes
+expect download:launcher RetroArch FCEUmm
+open download-core core=genesis_plus_gx
+if-not download:isInstalled yes
+  action download.install
+  wait 900
+  expect-contains download:message with the launcher RetroArch Genesis Plus GX.
+end
+expect download:isInstalled yes
+expect download:launcher RetroArch Genesis Plus GX
+open download-core core=mame2003_plus
+if-not download:isInstalled yes
+  action download.install
+  wait 900
+  expect-contains download:message with the launcher RetroArch MAME 2003-Plus.
+end
+expect download:isInstalled yes
+expect download:launcher RetroArch MAME 2003-Plus
+
+# Systems > Add a system, once per launcher, unless a system of that name is
+# there. Choosing the launcher suggests extensions from its core's info file
+# (the name typed first stays); the names match the staged folders. fceumm
+# doesn't list dat, and Little Lancelot is a .dat. The wait after each is the
+# library being read again, so the next screen sees the new system.
+section Systems
+open system-add
+set system:addName Nintendo Entertainment System
+if-not system:addNameTaken yes
+  set system:addLauncher RetroArch FCEUmm
+  expect system:addExtensions fds,nes,unf,unif
+  expect system:addName Nintendo Entertainment System
+  set system:addExtensions fds,nes,unf,unif,dat
+  expect system:addMenu Main
+  action system.create
+  wait
+end
+
+open system-add
+set system:addName Sega Genesis
+if-not system:addNameTaken yes
+  set system:addLauncher RetroArch Genesis Plus GX
+  expect-contains system:addExtensions gen
+  expect system:addMenu Main
+  action system.create
+  wait
+end
+
+open system-add
+set system:addName MAME
+if-not system:addNameTaken yes
+  set system:addLauncher RetroArch MAME 2003-Plus
+  expect-contains system:addExtensions zip
+  expect system:addMenu Main
+  action system.create
+  wait
+end
+
+# Add games for each system from its staged roms folder: Include subfolders
+# (NES's Contra is in "More games") and Copy artwork too, both on. Choosing
+# the folder counts its games; Copy copies them and their artwork, or says
+# "No new games" when they're all there already: either way every game found
+# is in the system then (system:importComplete).
+section NES games
+open system-add-games "id=Nintendo Entertainment System"
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importFrom ${ROOT}/../fixtures/starter/Nintendo Entertainment System/roms
+wait
+expect system:importMessage 12 games found
+expect system:importArtworkFound yes
+action system.copyGames
+wait
+expect system:importComplete yes
+
+section Genesis games
+open system-add-games "id=Sega Genesis"
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importFrom ${ROOT}/../fixtures/starter/Sega Genesis/roms
+wait
+expect system:importMessage 10 games found
+expect system:importArtworkFound yes
+action system.copyGames
+wait
+expect system:importComplete yes
+
+section MAME games
+open system-add-games id=MAME
+set system:importSubfolders yes
+set system:importArtwork yes
+set system:importFrom ${ROOT}/../fixtures/starter/MAME/roms
+wait
+expect system:importMessage 10 games found
+expect system:importArtworkFound yes
+action system.copyGames
+wait
+expect system:importComplete yes
+
+# Back on the hub, where the owner looks next
+section Done
+open manage
+expect system:hasSystems yes
+expect info:hasLaunchers yes

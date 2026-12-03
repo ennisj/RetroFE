@@ -36,6 +36,7 @@ namespace Manager
         bool busy = false;          // a download, copy, capture, file dialog or library read is running
         bool imguiScreen = false;   // the theme or layout editor is open: its status and undo history would go
         bool problem = false;       // an error is showing, until the next press or another screen clears it
+        bool automation = false;    // retrofe --automate: recipes are running (it reloads once after the last)
         bool interacting = false;   // a dropdown is open or a confirmation is armed
         unsigned sinceInputMs = 0;  // since the last input of any kind
 
@@ -43,7 +44,7 @@ namespace Manager
         // title says "2 changes waiting" only then
         bool held() const
         {
-            return pending && (unsaved || busy || imguiScreen || problem || interacting);
+            return pending && (unsaved || busy || imguiScreen || problem || interacting || automation);
         }
 
         bool mayReloadNow() const

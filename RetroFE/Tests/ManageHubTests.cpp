@@ -170,6 +170,7 @@ static Test::Suite manageHub("manage hub", [] {
             { &Manager::ReloadHold::busy, "a download, copy, capture or library read" },
             { &Manager::ReloadHold::imguiScreen, "the theme or layout editor" },
             { &Manager::ReloadHold::problem, "an error showing" },
+            { &Manager::ReloadHold::automation, "setup recipes running (retrofe --automate)" },
             { &Manager::ReloadHold::interacting, "an open dropdown or an armed confirmation" },
         };
         for (const Hold& hold : holds) {

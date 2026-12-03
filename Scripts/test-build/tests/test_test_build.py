@@ -2,7 +2,7 @@ import contextlib, errno, hashlib, io, os, pathlib, sys, tempfile, unittest, zip
 from unittest.mock import patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-import testdrive, make_test_install as maker, deploy_test_build as deploy
+import testdrive, make_test_install as maker, deploy_test_build as deploy, reset_test_install as reset, automation_files
 
 
 class Fixture:
@@ -296,6 +296,63 @@ class TestBuild(Fixture, unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertIn('one', out.getvalue())
 
+    def test_base_automation_and_reset(self):
+        self.assertEqual(self.run_make(), 0)
+        (self.drive / 'RetroFE-Large/retrofe').mkdir(parents=True)
+        (self.drive / 'RetroFE-Large/retrofe/retrofe.exe').write_bytes(b'exe')
+        (self.drive / 'base').mkdir()
+        (self.drive / 'base/stale').write_text('stale')
+        (self.drive / 'automation').mkdir()
+        (self.drive / 'automation/stale.txt').write_text('stale')
+        (self.drive / 'automation/keep.dat').write_text('keep')
+        recipes = self.root / 'recipes'
+        recipes.mkdir()
+        for name in ('starter.txt', 'large-b.txt', 'large-a.txt', 'ci-smoke.txt', 'README.md'):
+            (recipes / name).write_text(name)
+        with patch.object(automation_files, 'RECIPES', str(recipes)), patch.object(sys, 'argv', ['deploy', '--path', str(self.drive)]):
+            self.assertEqual(deploy.main(), 0)
+        self.assertFalse((self.drive / 'base/stale').exists())
+        self.assertTrue((self.drive / 'base/retrofe/SDL2.dll').exists())
+        self.assertFalse((self.drive / 'automation/stale.txt').exists())
+        self.assertTrue((self.drive / 'automation/keep.dat').exists())
+        self.assertTrue((self.drive / 'automation/large-a.txt').exists())
+        self.assertFalse((self.drive / 'automation/ci-smoke.txt').exists())
+        bat = (self.drive / 'automation/Set up RetroFE-Large.bat').read_bytes()
+        self.assertNotIn(b'\n', bat.replace(b'\r\n', b''))
+        self.assertIn(b'choice /M', bat)
+        self.assertIn(b'robocopy "%~dp0..\\base" "%~dp0..\\RetroFE-Large" /MIR', bat)
+        self.assertLess(bat.index(b'starter.txt'), bat.index(b'large-a.txt'))
+        self.assertLess(bat.index(b'large-a.txt'), bat.index(b'large-b.txt'))
+        self.assertIn(b'if errorlevel 8 goto failed', bat)
+        self.assertNotIn(b'robocopy', (self.drive / 'automation/Continue RetroFE-Large.bat').read_bytes())
+        target = self.drive / 'RetroFE-Starter'
+        (target / 'extra').write_text('delete')
+        (target / 'retrofe/SDL2.dll').write_bytes(b'wrong size')
+        (target / 'retrofe/retrofe.exe').write_bytes(b'old')
+        drive = testdrive.Local(str(self.drive))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out): reset.reset(drive, 'RetroFE-Starter', True)
+        self.assertIn('Delete', out.getvalue())
+        self.assertIn('Copy', out.getvalue())
+        self.assertTrue((target / 'extra').exists())
+        reset.reset(drive, 'RetroFE-Starter')
+        self.assertFalse((target / 'extra').exists())
+        self.assertEqual((target / 'retrofe/SDL2.dll').read_bytes(), b'dll')
+        self.assertEqual((target / 'retrofe/retrofe.exe').read_bytes(), b'exe')
+        for bad in ('other', '../outside', 'RetroFE-../outside', 'RetroFE-Missing'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError): reset.reset(drive, bad)
+        (target / 'retrofe-root.txt').touch()
+        with self.assertRaises(ValueError): reset.reset(drive, 'RetroFE-Starter')
+        (target / 'retrofe-root.txt').unlink()
+        (self.drive / 'base/retrofe/retrofe.exe').unlink()
+        with self.assertRaises(ValueError): reset.reset(drive, 'RetroFE-Starter')
+
+    def test_reset_rejects_symlink_outside_drive(self):
+        outside = self.root / 'outside'
+        outside.mkdir()
+        (self.drive / 'RetroFE-Link').symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ValueError): reset.reset(testdrive.Local(str(self.drive)), 'RetroFE-Link')
+
     def test_discovery(self):
         drive = testdrive.Local(str(self.drive))
         self.assertEqual(deploy.discover_installs(drive), ['RetroFE-Bare'])
@@ -338,6 +395,7 @@ class TestSmb(Fixture, unittest.TestCase):
                 raise FileExistsError(str(target))
             os.rename(source, target)
         client.rename = rename
+        client.remove = lambda p: os.remove(mapped(p))
         path.isdir = lambda p: os.path.isdir(mapped(p))
         path.exists = lambda p: os.path.exists(mapped(p))
         path.getsize = lambda p: os.path.getsize(mapped(p))

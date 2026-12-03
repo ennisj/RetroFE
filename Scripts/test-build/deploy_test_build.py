@@ -3,6 +3,8 @@ import argparse, os, sys
 # The scripts run with python -I, which leaves this folder off sys.path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from testdrive import Local, Smb, prepare_build, deploy_build
+import testdrive
+from automation_files import sync
 
 
 def discover_installs(drive):
@@ -29,6 +31,15 @@ def main():
     installs = args.install or discover_installs(drive)
     build = prepare_build(drive)
     failed = []
+    try:
+        base = drive.join('base')
+        if drive.exists(base):
+            if drive.isdir(base): drive.rmtree(base)
+            else: drive.remove(base)
+        if not testdrive.deploy_build(drive, 'base', build): raise OSError('base deployment failed')
+    except (OSError, ValueError, UnicodeError, SystemExit) as e:
+        print(f'Base or automation not updated ({e})', file=sys.stderr)
+        failed.append('base/automation')
     for install in installs:
         try:
             marker = drive.join(install, 'retrofe-root.txt')
@@ -45,6 +56,11 @@ def main():
         except (OSError, ValueError, UnicodeError, SystemExit) as e:
             print(f'{install}: not updated ({e})', file=sys.stderr)
             failed.append(install)
+    try:
+        sync(drive, discover_installs(drive))
+    except (OSError, ValueError, UnicodeError) as e:
+        print(f'Automation not updated ({e})', file=sys.stderr)
+        failed.append('automation')
     if failed:
         print('Not updated: ' + ', '.join(failed), file=sys.stderr)
         return 1

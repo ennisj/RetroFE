@@ -36,6 +36,14 @@
 // "<p>-add" (SystemForms.h). Screens about one system get param id (its
 // folder name); playlist screens add playlist and game (and source for a
 // game of another collection); the medium screen adds slot.
+//
+// Values a setup recipe (Scripts/test-build/automation) checks to skip what
+// an earlier run did already:
+//   addNameTaken    <p>-add: yes when the name typed (or suggested) is a
+//                   collection's already, so Add would refuse it
+//   importComplete  <p>-add-games, once Copy has finished: yes when every
+//                   game found is in the system, copied now or there already
+//                   ("No new games"), none skipped; no if not; "" before a copy
 namespace Manager
 {
     // What "Check this system" finds: plain sentences, most important first,

@@ -15,6 +15,7 @@
  */
 
 #include "Video/GStreamerVideo.h"
+#include "Automation/Session.h"
 #include "Builtin/Builtin.h"
 #include "Database/Configuration.h"
 #include "Database/ConfigurationLoader.h"
@@ -120,6 +121,35 @@ int main(int argc, char** argv)
     Configuration::initialize();
     Configuration config;
     std::string dbPath = Utils::combinePath(Configuration::absolutePath, "meta.db");
+
+    // --automate FILE (repeatable) and --automate-quit are taken out first
+    // (Automation/Session.h); the other options are read from what's left
+    Automation::CommandLine automation = Automation::parseCommandLine(std::vector<std::string>(argv, argv + argc));
+    if (!automation.error.empty()) {
+        attachToConsoleIfAvailable();
+        std::cout << std::endl << automation.error << std::endl;
+        sendEnterKey();
+        return Automation::ExitUnreadable;
+    }
+    std::vector<char*> otherArguments;
+    for (std::string& argument : automation.rest) {
+        otherArguments.push_back(argument.data());
+    }
+    otherArguments.push_back(nullptr);   // argv[argc], which the settings pairs below look at
+    if (!automation.recipes.empty()) {
+        argc = static_cast<int>(automation.rest.size());
+        argv = otherArguments.data();
+        Automation::Session::Options options;
+        for (const std::string& recipe : automation.recipes) {
+            // From the folder RetroFE was started in, before anything changes it
+            std::error_code ec;
+            fs::path absolute = fs::absolute(fs::path(recipe), ec);
+            options.recipes.push_back((ec ? fs::path(recipe) : absolute).u8string());
+        }
+        options.root = Configuration::absolutePath;
+        options.quit = automation.quit;
+        ManagerUI::automate(std::move(options));
+    }
 
     // Check to see if an argument was passed
     if (argc > 1)
@@ -315,6 +345,10 @@ int main(int argc, char** argv)
             std::cout << "  -C   -createconfig       Create a settings.conf with default values and a readme" << std::endl;
             std::cout << "       -dump               Dump current settings to properties.txt" << std::endl;
             std::cout << "       -theme-check        Check a theme against this RetroFE              [layoutName] {reportFile}" << std::endl;
+            std::cout << "       --automate          Run a setup recipe in Manage, in the window      [recipeFile]" << std::endl;
+            std::cout << "                           (repeat it for more, run in order; reports go in automation" << Utils::pathSeparator << ")" << std::endl;
+            std::cout << "       --automate-quit     Quit when the recipes end: exit code 0 if nothing failed," << std::endl;
+            std::cout << "                           1 if something did, 2 if a recipe couldn't be read" << std::endl;
             std::cout << std::endl;
             std::cout << "  -{key} {value}           RetroFE supports passing all settings as command line options for greater flexibility" << std::endl;
             std::cout << "                           i.e. -log DEBUG -vSync true would filter logging to just debug and enable vSync" << std::endl;
@@ -376,9 +410,12 @@ int main(int argc, char** argv)
         LOG_ERROR("EXCEPTION", e.what());
     }
 
+    // 0 without --automate; with it, whether the recipes succeeded, whenever RetroFE closes
+    int status = ManagerUI::endAutomation();
+
     Logger::deInitialize();
 
-    return 0;
+    return status;
 }
 
 static bool ImportConfiguration(Configuration* c) {

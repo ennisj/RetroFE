@@ -1,0 +1,49 @@
+# RetroFE-Large, part 1: every emulator Manage's downloads offer on this
+# platform, and every one of RetroArch's cores, each with the launcher its
+# install makes. Runs after starter.txt (RetroArch is installed by then).
+#
+# Anything installed already is left as it is, and a failure is counted and
+# the recipe goes on with the next emulator or core, so running it again
+# finishes what's missing. Each emulator and each core is a section of its
+# own, so the report lists every one.
+
+on-error continue
+
+# Opening the list checks GitHub for releases, which Install needs
+section Emulators
+open download-emulators
+wait 300
+
+# One installed already, or with no build here, can't be installed
+# (download:canInstall no) and is left alone
+each download:emulators
+  section ${row.label}
+  open download-emulator id=${row.id}
+  if download:canInstall yes
+    action download.install
+    wait 1800
+    expect download:isInstalled yes
+  end
+end
+
+# Opening the cores list reads libretro's list of cores, which the core
+# screens need; every system's cores, whatever the list was filtered by
+section Cores
+open download-cores
+wait 300
+set download:coreSystem all
+expect download:retroArchInstalled yes
+
+each download:cores
+  section Core ${row.label}
+  open download-core core=${row.id}
+  if download:canInstall yes
+    action download.install
+    wait 900
+  end
+  expect download:isInstalled yes
+end
+
+section Done
+open manage
+expect info:hasLaunchers yes

@@ -299,6 +299,9 @@ if(NOT WIN32)
 endif()
 
 set(RETROFE_HEADERS
+	"${RETROFE_DIR}/Source/Automation/Recipe.h"
+	"${RETROFE_DIR}/Source/Automation/Runner.h"
+	"${RETROFE_DIR}/Source/Automation/Session.h"
 	"${RETROFE_DIR}/Source/Builtin/Builtin.h"
 	"${RETROFE_DIR}/Source/Collection/CollectionInfo.h"
 	"${RETROFE_DIR}/Source/Collection/CollectionInfoBuilder.h"
@@ -398,6 +401,9 @@ set(RETROFE_HEADERS
 )
 
 set(RETROFE_SOURCES
+	"${RETROFE_DIR}/Source/Automation/Recipe.cpp"
+	"${RETROFE_DIR}/Source/Automation/Runner.cpp"
+	"${RETROFE_DIR}/Source/Automation/Session.cpp"
 	"${RETROFE_DIR}/Source/Builtin/Builtin.cpp"
 	"${BUILTIN_FONT_SOURCE}"
 	"${RETROFE_DIR}/Source/Collection/CollectionInfo.cpp"
@@ -609,6 +615,9 @@ if(RETROFE_BUILD_TESTS)
 	endforeach()
 	set(RETROFE_TEST_ALL_SOURCES
 		${RETROFE_TEST_SOURCES}
+		"${RETROFE_DIR}/Source/Automation/Recipe.cpp"
+		"${RETROFE_DIR}/Source/Automation/Runner.cpp"
+		"${RETROFE_DIR}/Source/Automation/Session.cpp"
 		${RETROFE_DOWNLOADS_SOURCES}
 		"${RETROFE_DIR}/Source/Builtin/Builtin.cpp"
 		"${RETROFE_DIR}/Source/Database/Configuration.cpp"

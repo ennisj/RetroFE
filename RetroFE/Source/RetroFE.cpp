@@ -941,11 +941,11 @@ bool RetroFE::run()
 				currentPage_->reallocateMenuSpritePoints();  // Update playlist menu
 
 				// Back from an automatic reload: Manage again, where it was;
-				// nothing set up yet: start in the manager
+				// nothing set up yet, or --automate recipes to run: start in the manager
 				if (manager_.reopenAfterReload())
 				{
 				}
-				else if (!Setup::hasSettingsFile() || Setup::listCollections().empty())
+				else if (!Setup::hasSettingsFile() || Setup::listCollections().empty() || ManagerUI::automating())
 				{
 					manager_.open("manage");
 				}
@@ -2589,6 +2589,18 @@ bool RetroFE::run()
 			{
 				// Reload everything so the changes show up
 				reboot_ = true;
+				state = RETROFE_QUIT_REQUEST;
+			}
+			else if (manager_.takeQuitRequest())
+			{
+				// --automate-quit: the recipes are over (main() returns their exit code)
+				LOG_NOTICE("RetroFE", "Automation over: quitting");
+				if (player_.isOpen())
+				{
+					player_.close();
+				}
+				attract_.reset();
+				input_.resetStates();
 				state = RETROFE_QUIT_REQUEST;
 			}
 
